@@ -478,6 +478,7 @@ describe("consulta de radicados React", () => {
       remitente_nombre: "Sebastian Sánchez",
       remitente_documento: "0000000000",
       estado: "Respondido",
+      semaforo: { nivel: "completado", texto: "Completado" },
       destino_todas_dependencias: 1,
       requiere_respuesta: 1,
       dependencia_responsable_id: 4,
@@ -501,6 +502,9 @@ describe("consulta de radicados React", () => {
 
     render(<PaginaConsultaRadicados />);
     const fila = await screen.findByText("RAD-GLOBAL-001", { selector: "button" });
+    const filaGlobal = fila.closest("tr");
+    expect(within(filaGlobal).getByText("Completado")).toBeTruthy();
+    expect(within(filaGlobal).getByText("Respondido", { selector: ".estado-global" })).toBeTruthy();
     const seguimiento = within(fila.closest("tr")).getByText("Ver seguimiento de 24 dependencias").closest("details");
     const contador = (texto) => within(seguimiento).getByText((_contenido, elemento) =>
       elemento?.textContent?.replace(/\s+/g, " ").trim() === texto,
@@ -510,6 +514,8 @@ describe("consulta de radicados React", () => {
     expect(contador("Recibidas: 22")).toBeTruthy();
     expect(within(seguimiento).queryByText(/En trámite/)).toBeNull();
     expect(within(seguimiento).queryByText(/Pendientes/)).toBeNull();
+    expect(within(seguimiento).getByText("Respondido", { selector: ".seguimiento-estado--respondido" })).toBeTruthy();
+    expect(within(seguimiento).getByText("Responsable", { selector: ".seguimiento-global__responsable-badge" })).toBeTruthy();
   });
 
   it("limita al no responsable a Recibido y confirma Enterado al abrir el PDF", async () => {

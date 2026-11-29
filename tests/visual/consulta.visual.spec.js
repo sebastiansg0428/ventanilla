@@ -30,6 +30,21 @@ test("consulta conserva tarjetas, filtros, tabla y navegación por teclado", asy
   assertAllowedCalls(calls, CONSULTA_CALLS);
 });
 
+test("consulta distingue estado global, respuesta y dependencia responsable", async ({ page }) => {
+  const calls = await mockApi(page, { user: ADMIN_USER, groupedGlobal: true });
+  await page.goto("/consultar.html");
+  const fila = page.getByRole("button", { name: /RAD-GLOBAL-VISUAL-0046/ }).first().locator("xpath=ancestor::tr");
+  await expect(fila.locator(".estado-global")).toHaveText("Respondido");
+  await expect(fila.locator(".estado-global")).toHaveClass(/estado-global/);
+  await expect(fila.locator(".semaforo--verde")).toContainText("Completado");
+  await fila.getByText(/Ver seguimiento de 3 dependencias/).click();
+  const seguimiento = fila.locator(".seguimiento-global");
+  await expect(seguimiento.locator(".seguimiento-estado--respondido")).toHaveText("Respondido");
+  await expect(seguimiento.locator(".seguimiento-global__responsable-badge")).toHaveText("Responsable");
+  await assertNoHorizontalOverflow(page);
+  assertAllowedCalls(calls, CONSULTA_CALLS);
+});
+
 test("consulta muestra detalle y permite cerrarlo sin llamadas fuera del contrato", async ({ page }) => {
   const calls = await mockApi(page, { user: ADMIN_USER });
   await page.goto("/consultar.html");

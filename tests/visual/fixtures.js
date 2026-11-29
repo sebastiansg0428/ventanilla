@@ -56,6 +56,33 @@ export const RADICADO = {
   fecha_limite: "2026-12-15",
 };
 
+export const GLOBAL_AGRUPADO = {
+  ...RADICADO,
+  numero_radicado: "RAD-GLOBAL-VISUAL-0046",
+  estado: "Respondido",
+  semaforo: { nivel: "completado", texto: "Completado" },
+  destino_todas_dependencias: 1,
+  requiere_respuesta: 1,
+  dependencia_responsable_id: 8,
+  respuesta_disponible: 1,
+  global_agrupado: true,
+  asignaciones: [
+    { radicado_dependencia_id: 1, dependencia_id: 8, dependencia_nombre: "Oficina de Planeación", estado: "Respondido" },
+    { radicado_dependencia_id: 2, dependencia_id: 3, dependencia_nombre: "Talento Humano", estado: "Enterado" },
+    { radicado_dependencia_id: 3, dependencia_id: 9, dependencia_nombre: "SEDAM", estado: "Recibido" },
+  ],
+  resumen_global: {
+    total_dependencias: 3,
+    estado_global: "Respondido",
+    respuesta_disponible: true,
+    respondidas: 1,
+    enteradas: 1,
+    recibidas: 1,
+    en_tramite: 0,
+    pendientes: 0,
+  },
+};
+
 const RADICADO_ENVIADO = {
   ...RADICADO,
   estado: "Respondido",
@@ -79,6 +106,7 @@ export async function mockApi(page, {
   errorRadicados = false,
   pendingInternas = 0,
   pendingTraslado = false,
+  groupedGlobal = false,
 } = {}) {
   const calls = [];
   let trasladoPendiente = pendingTraslado ? {
@@ -210,7 +238,8 @@ export async function mockApi(page, {
     if (path === "/api/radicados") {
       if (errorRadicados) return jsonResponse(route, { success: false, message: "Error visual de consulta." }, 503);
       const enviados = url.searchParams.get("vista") === "generados";
-      const radicados = emptyRadicados ? [] : [enviados ? RADICADO_ENVIADO : RADICADO];
+      const radicadoBase = groupedGlobal && !enviados ? GLOBAL_AGRUPADO : (enviados ? RADICADO_ENVIADO : RADICADO);
+      const radicados = emptyRadicados ? [] : [radicadoBase];
       return jsonResponse(route, {
         success: true,
         radicados,

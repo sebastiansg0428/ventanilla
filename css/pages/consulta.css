@@ -830,9 +830,51 @@
   white-space: nowrap;
 }
 
-.seguimiento-estado--enterado { color: #166534; }
-.seguimiento-estado--respondido { color: #1d4ed8; }
-.estado-global { font-weight: 700; color: #172554; }
+.seguimiento-estado--recibido,
+.seguimiento-estado--enterado,
+.seguimiento-estado--respondido {
+  display: inline-block;
+  padding: 0.2rem 0.45rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  background: #f8fafc;
+  font-weight: 600;
+}
+
+.seguimiento-estado--enterado {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.seguimiento-estado--respondido {
+  border-color: #86efac;
+  background: #dcfce7;
+  color: #166534;
+}
+
+.seguimiento-global__responsable-badge {
+  display: inline-block;
+  padding: 0.2rem 0.45rem;
+  border: 1px solid #f59e0b;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 0.72rem;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.estado-global {
+  display: inline-block;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+  background: #f1f5f9;
+  color: #334155;
+  font-weight: 600;
+  white-space: nowrap;
+}
 
 @media (max-width: 440px) {
   .seguimiento-global { max-width: 100%; }

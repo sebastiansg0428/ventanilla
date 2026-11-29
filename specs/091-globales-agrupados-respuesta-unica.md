@@ -34,6 +34,13 @@ related:
   `En trámite` y `Pendientes` solo se muestran cuando son mayores que cero.
   Este resumen no reemplaza la lista de las 24 asignaciones ni cambia el flujo
   general `Pendiente → Respondido → Entregado`.
+- Cuando existe la respuesta única del global externo, el semáforo de la fila
+  agrupada muestra Completado; la lista de asignaciones conserva sus estados
+  propios: Respondido, Enterado o Recibido.
+- La columna Estado usa una insignia gris neutral para Pendiente, Respondido y
+  Entregado; el semáforo conserva el color para comunicar cumplimiento del
+  plazo. En el seguimiento, Respondido usa verde, Enterado azul y Recibido
+  gris. La dependencia responsable se identifica con una etiqueta ámbar.
 - Los radicados individuales conservan su presentación y acciones actuales.
 
 # Accesibilidad y responsive

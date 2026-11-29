@@ -1806,7 +1806,11 @@ function VistaConsultaRadicados({ usuario }) {
                                     <span className={`seguimiento-estado seguimiento-estado--${normalizarTexto(asignacion.estado).replace(/\s+/g, "-")}`}>
                                       {asignacion.estado}
                                     </span>
-                                    {Number(asignacion.dependencia_id) === Number(radicado.dependencia_responsable_id) && <strong>Responsable</strong>}
+                                    {Number(asignacion.dependencia_id) === Number(radicado.dependencia_responsable_id) && (
+                                      <strong className="seguimiento-global__responsable-badge">
+                                        Responsable
+                                      </strong>
+                                    )}
                                   </li>
                                 ))}
                               </ul>
