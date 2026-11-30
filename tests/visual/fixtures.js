@@ -83,6 +83,11 @@ export const GLOBAL_AGRUPADO = {
   },
 };
 
+const RADICADO_ENTREGA = {
+  ...GLOBAL_AGRUPADO,
+  tipo_comunicacion: "externa",
+};
+
 const RADICADO_ENVIADO = {
   ...RADICADO,
   estado: "Respondido",
@@ -107,6 +112,7 @@ export async function mockApi(page, {
   pendingInternas = 0,
   pendingTraslado = false,
   groupedGlobal = false,
+  delivery = false,
 } = {}) {
   const calls = [];
   let trasladoPendiente = pendingTraslado ? {
@@ -232,13 +238,43 @@ export async function mockApi(page, {
     if (path.startsWith("/api/radicados/") && path.endsWith("/historial")) {
       return jsonResponse(route, { success: true, historial: [], eventos: [], cursor: null, hayMas: false });
     }
+    if (delivery && path.startsWith("/api/radicados/") && path.endsWith("/entregas/documentos-respuesta")) {
+      return jsonResponse(route, { success: true, documentos: [], fecha_respuesta_epoch: 1795964400 });
+    }
+    if (delivery && path.startsWith("/api/radicados/") && path.endsWith("/entregas")) {
+      return jsonResponse(route, {
+        success: true,
+        registros: [],
+        automatico_disponible: true,
+        fecha_real_disponible: true,
+        resumen: "pendiente_de_envio",
+        total: 0,
+        pagina: 1,
+        paginas: 0,
+      });
+    }
+    if (delivery && path.startsWith("/api/radicados/") && path.endsWith("/respuesta")) {
+      return jsonResponse(route, {
+        success: true,
+        respuesta: {
+          id: 46,
+          funcionario_nombre: "Planeación Visual",
+          dependencia_responsable: "Oficina de Planeación",
+          fecha_envio: "2026-11-29 15:00:00",
+          contenido: "Respuesta visual de Planeación para validar el registro de entrega.",
+          documentos: [],
+        },
+      });
+    }
     if (path.startsWith("/api/radicados/") && path.endsWith("/respuesta")) {
       return jsonResponse(route, { success: true, respuesta: null });
     }
     if (path === "/api/radicados") {
       if (errorRadicados) return jsonResponse(route, { success: false, message: "Error visual de consulta." }, 503);
       const enviados = url.searchParams.get("vista") === "generados";
-      const radicadoBase = groupedGlobal && !enviados ? GLOBAL_AGRUPADO : (enviados ? RADICADO_ENVIADO : RADICADO);
+      const radicadoBase = delivery && !enviados
+        ? RADICADO_ENTREGA
+        : (groupedGlobal && !enviados ? GLOBAL_AGRUPADO : (enviados ? RADICADO_ENVIADO : RADICADO));
       const radicados = emptyRadicados ? [] : [radicadoBase];
       return jsonResponse(route, {
         success: true,

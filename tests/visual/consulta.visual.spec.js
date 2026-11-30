@@ -45,6 +45,30 @@ test("consulta distingue estado global, respuesta y dependencia responsable", as
   assertAllowedCalls(calls, CONSULTA_CALLS);
 });
 
+test("entrega muestra el selector visual de constancia adicional", async ({ page }) => {
+  const calls = await mockApi(page, { user: ADMIN_USER, delivery: true });
+  await page.goto("/consultar.html");
+  const fila = page.getByRole("button", { name: /RAD-GLOBAL-VISUAL-0046/ }).first().locator("xpath=ancestor::tr");
+  await fila.getByRole("button", { name: "Ver respuesta" }).click();
+  await expect(page.getByText("Respuesta visual de Planeación para validar el registro de entrega.")).toBeVisible();
+  await page.getByRole("button", { name: "Ver seguimiento de entrega" }).click();
+  await page.getByRole("button", { name: "Registrar envío/entrega" }).click();
+  const selector = page.locator(".respuesta-adjuntos-selector");
+  await expect(selector).toBeVisible();
+  await expect(selector.locator(".respuesta-adjuntos-selector__icono")).toHaveText("PDF");
+  await expect(selector.locator(".respuesta-adjuntos-selector__titulo")).toContainText("Constancia de recepción adicional");
+  await expect(selector.getByRole("button", { name: "Seleccionar archivos PDF" })).toBeVisible();
+  await expect(selector).toContainText("o arrástralos aquí");
+  await assertWithinViewport(page, selector);
+  await assertNoHorizontalOverflow(page);
+  assertAllowedCalls(calls, [
+    ...CONSULTA_CALLS,
+    /^GET \/api\/radicados\/[^/]+\/respuesta$/,
+    /^GET \/api\/radicados\/[^/]+\/entregas\?/,
+    /^GET \/api\/radicados\/[^/]+\/entregas\/documentos-respuesta$/,
+  ]);
+});
+
 test("consulta muestra detalle y permite cerrarlo sin llamadas fuera del contrato", async ({ page }) => {
   const calls = await mockApi(page, { user: ADMIN_USER });
   await page.goto("/consultar.html");

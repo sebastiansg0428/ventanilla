@@ -304,6 +304,7 @@ describe("consulta de radicados React", () => {
     await abrirConsulta();
     const consultasIniciales = solicitarApi.mock.calls.filter(([ruta]) => ruta.startsWith("/api/radicados?")).length;
     radicados[0].estado = "Entregado";
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
     document.dispatchEvent(new Event("visibilitychange"));
 
     const fila = screen.getByText("RAD-001", { selector: "button" }).closest("tr");
@@ -406,6 +407,13 @@ describe("consulta de radicados React", () => {
     expect(modal.querySelector(".modal-footer").contains(boton)).toBe(true);
     expect(formularioEntrega.getAttribute("aria-labelledby")).toBe("entrega-formulario-titulo");
     expect(formularioEntrega.getAttribute("aria-describedby")).toBe("entrega-formulario-ayuda");
+    const selectorEntrega = consulta.getByRole("button", { name: "Seleccionar archivos PDF" });
+    fireEvent.click(selectorEntrega);
+    const cancelSelector = new Event("cancel", { cancelable: true });
+    fireEvent(modal, cancelSelector);
+    expect(cancelSelector.defaultPrevented).toBe(true);
+    expect(modal.hasAttribute("open")).toBe(true);
+    expect(selectorEntrega.isConnected).toBe(true);
     fireEvent.change(consulta.getByLabelText("Correo de destino"), { target: { value: "fixture@example.test" } });
     expect(consulta.getByText("La respuesta institucional no tiene PDF adjuntos.")).toBeTruthy();
     fireEvent.submit(document.getElementById(boton.getAttribute("form")));
@@ -505,6 +513,7 @@ describe("consulta de radicados React", () => {
     const filaGlobal = fila.closest("tr");
     expect(within(filaGlobal).getByText("Completado")).toBeTruthy();
     expect(within(filaGlobal).getByText("Respondido", { selector: ".estado-global" })).toBeTruthy();
+    expect(within(filaGlobal).getByRole("button", { name: "Ver respuesta" })).toBeTruthy();
     const seguimiento = within(fila.closest("tr")).getByText("Ver seguimiento de 24 dependencias").closest("details");
     const contador = (texto) => within(seguimiento).getByText((_contenido, elemento) =>
       elemento?.textContent?.replace(/\s+/g, " ").trim() === texto,
@@ -1863,6 +1872,7 @@ describe("consulta de radicados React", () => {
     if (global) {
       const envio = solicitarApi.mock.calls.find(([, o]) => o?.method === "POST");
       expect(envio[1].body.get("radicado_dependencia_id")).toBe("301");
+      expect(within(modal).getByRole("button", { name: "Ver seguimiento de entrega" })).toBeTruthy();
     }
     if (pdf) expect(within(modal).getByRole("link", { name: "confirmado.pdf" }).getAttribute("href")).toBe("blob:confirmado");
     else expect(within(modal).getByText("La respuesta no tiene PDF adjuntos.")).toBeTruthy();

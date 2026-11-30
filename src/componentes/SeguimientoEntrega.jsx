@@ -7,6 +7,7 @@ const RESULTADOS = { pendiente_de_envio: "Pendiente de envío", enviado: "Envío
   entrega_acreditada: "Entrega acreditada", intento_fallido: "Intento fallido" };
 const CANALES = { correo_electronico: "Correo electrónico (manual)", presencial: "Entrega presencial", mensajeria: "Correo físico o mensajería" };
 const incierto = (error) => !error.status || error.status >= 500 || error.resultadoIncierto;
+const TIEMPOS_SOLICITUD = { documentos: 30000, archivos: 30000, entrega: 60000 };
 const idValido = valor => Number.isSafeInteger(valor) && valor > 0;
 const ahoraBogota = () => new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 19);
 const fechaValida = valor => typeof valor === "string" &&
@@ -30,13 +31,31 @@ function fecha(valor) {
     .format(new Date(`${valor.replace(" ", "T")}Z`));
 }
 async function confirmar(ruta, opciones) {
-  const respuesta = await solicitarApi(ruta, opciones);
-  const datos = await respuesta.json();
+  const datos = await solicitarConTiempo(ruta, opciones, TIEMPOS_SOLICITUD.entrega,
+    "No se pudo confirmar la entrega dentro del tiempo esperado. La confirmación quedó pendiente; consulta el historial antes de reintentar.",
+    respuesta => respuesta.json());
   if (datos.success !== true || !registroValido(datos.registro)) throw new Error("Confirmación incompleta. Consulta el historial o reintenta sin cambiar los datos.");
   return datos;
 }
 
-export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcceso, alVistaRegistro, alEntregaConfirmada, contenedorAcciones }) {
+function solicitarConTiempo(ruta, opciones, milisegundos, mensajeTimeout, transformar = respuesta => respuesta) {
+  const controlador = new AbortController();
+  let temporizador;
+  const solicitud = Promise.resolve(solicitarApi(ruta, { ...opciones, signal: controlador.signal }))
+    .then(transformar);
+  const limite = new Promise((_, rechazar) => {
+    temporizador = setTimeout(() => {
+      controlador.abort();
+      const error = new Error(mensajeTimeout);
+      error.resultadoIncierto = true;
+      error.tiempoAgotado = true;
+      rechazar(error);
+    }, milisegundos);
+  });
+  return Promise.race([solicitud, limite]).finally(() => clearTimeout(temporizador));
+}
+
+export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcceso, alVistaRegistro, alEntregaConfirmada, alSelectorArchivos, contenedorAcciones }) {
   const ruta = `/api/radicados/${encodeURIComponent(radicado.numero_radicado)}/entregas`;
   const [abierto, setAbierto] = useState(false);
   const [registrando, setRegistrando] = useState(false);
@@ -63,17 +82,23 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
   const [errorArchivos, setErrorArchivos] = useState("");
   const [observaciones, setObservaciones] = useState("");
   const [archivos, setArchivos] = useState([]);
+  const [validandoArchivos, setValidandoArchivos] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [bloqueado, setBloqueado] = useState(false);
+  const [bloqueoConflicto, setBloqueoConflicto] = useState(false);
+  const [modoNuevaClave, setModoNuevaClave] = useState(false);
+  const [consultandoIntento, setConsultandoIntento] = useState(false);
   const [anularId, setAnularId] = useState(null);
   const [motivo, setMotivo] = useState("");
   const [urls, setUrls] = useState({});
+  const [arrastreArchivos, setArrastreArchivos] = useState(false);
   const urlsRef = useRef(new Set());
   const version = useRef(0);
   const enviando = useRef(false);
   const intento = useRef(null);
   const catalogoAnterior = useRef(null);
   const archivosInput = useRef(null);
+  const botonArchivos = useRef(null);
   const canalInput = useRef(null);
   const registrarBoton = useRef(null);
   const motivoInput = useRef(null);
@@ -81,6 +106,7 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
   const anularBoton = useRef(null);
   const errorRef = useRef(null);
   const errorArchivosRef = useRef(null);
+  const validacionArchivos = useRef(0);
   const accesoRef = useRef(alPerderAcceso);
   const procesoRef = useRef(alProceso);
   const vistaAnterior = useRef(false);
@@ -103,7 +129,8 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
   ];
   const pendientes = preparacion.filter(([, falta]) => falta).map(([nombre]) => nombre);
   useEffect(() => { alVistaRegistro?.(registrando); }, [registrando, alVistaRegistro]);
-  useEffect(() => { procesoRef.current(ocupado || bloqueado); }, [ocupado, bloqueado]);
+  useEffect(() => { procesoRef.current(ocupado || consultandoIntento || (bloqueado && !modoNuevaClave)); },
+    [ocupado, consultandoIntento, bloqueado, modoNuevaClave]);
   useEffect(() => {
     if (anularId) motivoInput.current?.focus();
     else if (registrando && abierto) canalInput.current?.focus();
@@ -118,10 +145,47 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
     else if (error) errorRef.current?.focus();
   }, [error, errorArchivos]);
   function volverAlHistorial() {
-    if (enviando.current || bloqueado) return;
+    if (enviando.current) return;
+    if (bloqueado) {
+      setRegistrando(false); setAnularId(null); setError(""); setRevision(n => n + 1);
+      return;
+    }
     setRegistrando(false); setAnularId(null);
+    setError(""); setBloqueoConflicto(false);
     if (anularId && anularBoton.current?.isConnected) anularBoton.current.focus();
     else registrarBoton.current?.focus();
+  }
+  function consultarHistorial() {
+    if (enviando.current || consultandoIntento) return;
+    if (!bloqueado || !intento.current?.clave) {
+      setRegistrando(false); setAnularId(null); setError(""); setRevision(n => n + 1);
+      return;
+    }
+    const clave = intento.current.clave;
+    setConsultandoIntento(true); setError("");
+    solicitarApi(`${ruta}/intentos/${encodeURIComponent(clave)}`)
+      .then(respuesta => respuesta.json())
+      .then(datos => {
+        if (datos.success !== true || typeof datos.registrado !== "boolean" ||
+          typeof datos.entrega_final_vigente !== "boolean") throw new Error("No se pudo resolver el intento pendiente.");
+        if (datos.entrega_final_vigente) {
+          setError("La entrega final ya fue acreditada. Anula el registro vigente antes de registrar otra actuación.");
+          setBloqueoConflicto(true); setModoNuevaClave(false); setRegistrando(false);
+        } else {
+          setModoNuevaClave(true); setMensaje(datos.registrado
+            ? "El intento original ya está registrado. Cualquier corrección generará una nueva actuación."
+            : "No se encontró el intento original. Puedes corregir los datos y generar una nueva actuación.");
+          setRegistrando(false);
+        }
+        setRevision(n => n + 1);
+      })
+      .catch(fallo => {
+        if (fallo.status === 409) {
+          setModoNuevaClave(true); setRegistrando(false); setError(fallo.message);
+          setRevision(n => n + 1);
+        } else if (!alPerderAcceso(fallo)) setError(fallo.message);
+      })
+      .finally(() => setConsultandoIntento(false));
   }
   useEffect(() => () => {
     version.current++;
@@ -159,8 +223,9 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
     setErrorDocumentos("");
     (async () => {
       try {
-        const respuesta = await solicitarApi(`${ruta}/documentos-respuesta`);
-        const datos = await respuesta.json();
+        const datos = await solicitarConTiempo(`${ruta}/documentos-respuesta`, {}, TIEMPOS_SOLICITUD.documentos,
+          "La consulta de los documentos de respuesta tardó demasiado. Verifica la conexión e inténtalo de nuevo.",
+          respuesta => respuesta.json());
         if (datos.success !== true || !Array.isArray(datos.documentos) || datos.documentos.length > 5 ||
           datos.documentos.some(d => !idValido(d.id) || typeof d.nombre_archivo !== "string" ||
             !Number.isSafeInteger(d.tamano_bytes) || d.tamano_bytes < 5 || d.tamano_bytes > 10 * 1024 * 1024 ||
@@ -192,34 +257,37 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
 
   async function ejecutar(evento, anulacion = false) {
     evento.preventDefault();
-    if (enviando.current) return;
-    if (!intento.current && !anulacion && errorArchivos) return;
-    if (!intento.current && !anulacion && (!documentos || errorDocumentos || historial?.fecha_real_disponible !== true)) {
+    if (enviando.current || consultandoIntento || validandoArchivos || bloqueoConflicto) return;
+    const usaIntentoExistente = Boolean(intento.current && !modoNuevaClave);
+    if (!usaIntentoExistente && !anulacion && errorArchivos) return;
+    if (!usaIntentoExistente && !anulacion && (!documentos || errorDocumentos || historial?.fecha_real_disponible !== true)) {
       setError("No se puede confirmar hasta cargar los documentos y activar la migración 029."); return;
     }
-    if (!intento.current && !anulacion && faltaFecha) {
+    if (!usaIntentoExistente && !anulacion && faltaFecha) {
       setError("Indica una fecha real válida, no futura. Si es anterior a la respuesta, justifica con al menos 10 caracteres."); return;
     }
-    if (!intento.current && !anulacion && (
+    if (!usaIntentoExistente && !anulacion && (
       archivos.length > 5 || archivos.some(a => a.size > 10 * 1024 * 1024 || !/\.pdf$/i.test(a.name)) ||
       (resultado === "entrega_acreditada" && !archivos.length))) {
       setError("Acreditar requiere evidencia adicional de recepción. Adjunta hasta 5 PDF de 10 MB cada uno."); return;
     }
-    if (!intento.current && !anulacion && resultado === "entrega_acreditada" && !confirmacionEntrega) {
+    if (!usaIntentoExistente && !anulacion && resultado === "entrega_acreditada" && !confirmacionEntrega) {
       setError("Confirma que la entrega ocurrió y que la constancia adjunta acredita la recepción."); return;
     }
-    if (!intento.current) {
+    if (!usaIntentoExistente) {
       if (anulacion) intento.current = { ruta: `${ruta}/${anularId}/anulacion`,
         opciones: { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ motivo: motivo.trim() }) } };
       else {
         const form = new FormData();
-        Object.entries({ version: "3", clave: crypto.randomUUID(), canal, resultado, destinatario: destinatario.trim(), destino: destino.trim(),
+        const clave = crypto.randomUUID();
+        Object.entries({ version: "3", clave, canal, resultado, destinatario: destinatario.trim(), destino: destino.trim(),
           fecha_actuacion: fechaActuacion, justificacion_fecha_anterior: fechaAnterior ? justificacionFecha.trim() : "",
           documentos_respuesta: JSON.stringify(documentos.filter(d => seleccionados.includes(d.id))
             .map(d => ({ id: d.id, sha256: d.sha256 })).sort((a, b) => a.id - b.id)),
           observaciones: observaciones.trim() }).forEach(([k, v]) => form.append(k, v));
         archivos.forEach(a => form.append("archivos", a));
-        intento.current = { ruta, opciones: { method: "POST", body: form } };
+        intento.current = { clave, ruta, opciones: { method: "POST", body: form } };
+        setModoNuevaClave(false);
       }
     }
     enviando.current = true; setOcupado(true); setError(""); setMensaje("");
@@ -233,14 +301,19 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
         : confirmacion.estado === "Entregado"
           ? "Entrega final acreditada. El radicado quedó en estado Entregado."
           : "Registro de envío/entrega confirmado.");
-      intento.current = null; setBloqueado(false); setAnularId(null); setMotivo("");
+      intento.current = null; setBloqueado(false); setModoNuevaClave(false); setAnularId(null); setMotivo("");
       setRegistrando(false);
       setFechaActuacion(""); setJustificacionFecha(""); setObservaciones(""); setErrorArchivos(""); setConfirmacionEntrega(false);
       setArchivos([]); if (archivosInput.current) archivosInput.current.value = "";
       setRevision(n => n + 1);
     } catch (fallo) {
       if (alPerderAcceso(fallo)) return;
-      setError(fallo.message); setBloqueado(Boolean(incierto(fallo)));
+      const entregaYaAcreditada = fallo.status === 409 &&
+        /entrega (final )?acreditada|entrega acreditada vigente/i.test(fallo.message);
+      setError(fallo.message);
+      setBloqueado(Boolean(incierto(fallo)));
+      if (incierto(fallo)) setModoNuevaClave(false);
+      setBloqueoConflicto(entregaYaAcreditada);
       if (!incierto(fallo)) intento.current = null;
     } finally { enviando.current = false; setOcupado(false); }
   }
@@ -256,21 +329,68 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
       setUrls(prev => ({ ...prev, [evidencia]: url }));
     } catch (fallo) { if (actual === version.current && !alPerderAcceso(fallo)) setError(fallo.message); }
   }
-  const cerrado = ocupado || bloqueado;
-  function seleccionarArchivos(evento) {
-    const nuevos = Array.from(evento.target.files || []);
-    if (nuevos.length > 5 || nuevos.some(a => a.size < 5 || a.size > 10 * 1024 * 1024 || !/\.pdf$/i.test(a.name))) {
-      setErrorArchivos("Selecciona hasta 5 PDF no vacíos de 10 MB cada uno. Se conserva la selección válida anterior.");
-      evento.target.value = "";
+  const cerrado = ocupado || consultandoIntento || (bloqueado && !modoNuevaClave) || bloqueoConflicto || validandoArchivos;
+  async function validarArchivosSeleccionados(archivosSeleccionados, input = null) {
+    const nuevos = Array.from(archivosSeleccionados || []);
+    if (!nuevos.length) return;
+    const archivoInvalido = nuevos.find(a => !/\.pdf$/i.test(a.name) ||
+      (a.type && a.type !== "application/pdf"));
+    const archivoVacio = nuevos.find(a => a.size === 0);
+    const archivoGrande = nuevos.find(a => a.size > 10 * 1024 * 1024);
+    let mensaje = nuevos.length > 5
+      ? "Seleccionaste más de 5 archivos. El máximo permitido es 5 PDF."
+      : archivoInvalido
+        ? `El archivo "${archivoInvalido.name}" no es un PDF válido.`
+        : archivoVacio
+          ? `El archivo "${archivoVacio.name}" está vacío.`
+          : archivoGrande
+            ? `El archivo "${archivoGrande.name}" supera el máximo de 10 MB.`
+            : "";
+    if (mensaje) {
+      setErrorArchivos(`${mensaje} Se conserva la selección válida anterior.`);
+      if (input) input.value = "";
       return;
     }
-    setArchivos(nuevos); setErrorArchivos("");
+    const solicitud = ++validacionArchivos.current;
+    setValidandoArchivos(true); setErrorArchivos("");
+    if (input) input.value = "";
+    try {
+      const form = new FormData();
+      nuevos.forEach(archivo => form.append("archivos", archivo, archivo.name));
+      const datos = await solicitarConTiempo(`${ruta}/validar-archivos`, { method: "POST", body: form }, TIEMPOS_SOLICITUD.archivos,
+        "La validación de PDFs tardó demasiado. Verifica la conexión y vuelve a intentarlo.",
+        respuesta => respuesta.json());
+      if (solicitud !== validacionArchivos.current) return;
+      if (datos.success !== true) throw new Error("No se pudieron validar los archivos PDF.");
+      setArchivos(nuevos); setErrorArchivos("");
+    } catch (fallo) {
+      if (solicitud === validacionArchivos.current) {
+        setErrorArchivos(`${fallo.message || "No se pudieron validar los archivos PDF."} Se conserva la selección válida anterior.`);
+      }
+    } finally {
+      if (solicitud === validacionArchivos.current) setValidandoArchivos(false);
+    }
+  }
+  function seleccionarArchivos(evento) {
+    alSelectorArchivos?.(false);
+    validarArchivosSeleccionados(evento.target.files, evento.target);
+  }
+  function soltarArchivos(evento) {
+    evento.preventDefault();
+    if (cerrado) return;
+    setArrastreArchivos(false);
+    alSelectorArchivos?.(false);
+    validarArchivosSeleccionados(evento.dataTransfer?.files, archivosInput.current);
   }
   const accionesRegistro = <div className="entregas-acciones entregas-campo--ancho">
-    <button className="entregas-boton" type="button" disabled={cerrado} onClick={volverAlHistorial}>Volver al historial</button>
+    <button className="entregas-boton" type="button" disabled={ocupado || consultandoIntento}
+      onClick={bloqueado && !modoNuevaClave ? consultarHistorial : volverAlHistorial}>
+      {bloqueado && !modoNuevaClave ? "Consultar historial" : "Volver al historial"}
+    </button>
     <button className="entregas-boton entregas-boton--primario" type="submit" form="entrega-formulario"
-      disabled={ocupado || cargando || Boolean(errorCarga) || (!bloqueado && (!documentos || Boolean(errorDocumentos) || historial?.fecha_real_disponible !== true))}>
-      {ocupado ? "Confirmando…" : bloqueado ? "Reintentar registro" : "Confirmar envío/entrega"}
+      disabled={ocupado || consultandoIntento || bloqueoConflicto || validandoArchivos || cargando || Boolean(errorCarga) || Boolean(errorArchivos) ||
+        ((!bloqueado || modoNuevaClave) && (!documentos || Boolean(errorDocumentos) || historial?.fecha_real_disponible !== true))}>
+      {ocupado ? "Confirmando…" : bloqueado && !modoNuevaClave ? "Reintentar registro" : modoNuevaClave ? "Crear nuevo intento" : "Confirmar envío/entrega"}
     </button>
   </div>;
   return <section className="detalle-seccion respuesta-grupo entregas-panel" aria-label="Seguimiento de envío y entrega">
@@ -290,13 +410,18 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
         {abierto ? "Ocultar seguimiento de entrega" : "Ver seguimiento de entrega"}
       </button>
       {abierto && <button className="entregas-boton entregas-boton--secundario" type="button"
-        onClick={() => setRevision(n => n + 1)} disabled={cerrado || cargando}>Actualizar entregas</button>}
+        onClick={() => setRevision(n => n + 1)} disabled={ocupado || cargando || validandoArchivos}>Actualizar entregas</button>}
       {abierto && central && historial && <button ref={registrarBoton}
         className="entregas-boton entregas-boton--primario" type="button"
         disabled={cerrado || cargando || Boolean(errorCarga) || historial.resumen === "entrega_acreditada" || historial.fecha_real_disponible !== true}
         aria-expanded={registrando} aria-controls="entrega-formulario"
-        onClick={() => { if (!fechaActuacion) setFechaActuacion(ahoraBogota()); setRegistrando(true); setAnularId(null); setError(""); }}>
+        onClick={() => { if (!fechaActuacion) setFechaActuacion(ahoraBogota()); setRegistrando(true); setAnularId(null); setError(""); setBloqueoConflicto(false); }}>
         Registrar envío/entrega
+      </button>}
+      {abierto && central && historial && bloqueado && !registrando && <button
+        className="entregas-boton entregas-boton--secundario" type="button" disabled={ocupado || cargando || consultandoIntento}
+        onClick={() => setRegistrando(true)}>
+        {modoNuevaClave ? "Editar nuevo intento" : "Reabrir intento pendiente"}
       </button>}
     </div>
     </div>
@@ -312,7 +437,7 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
       </p>}
       {mensaje && <p role="status" className="entregas-mensaje entregas-mensaje--exito">{mensaje}</p>}
       {error && <p ref={errorRef} tabIndex={-1} role="alert" className="entregas-mensaje entregas-mensaje--error">{error}</p>}
-      {bloqueado && <p role="status" className="entregas-aviso entregas-aviso--pendiente">Confirmación pendiente: reintenta sin modificar datos ni PDF. Si cierras la respuesta o recargas, consulta el historial antes de iniciar otro intento.</p>}
+      {bloqueado && <p role="status" className="entregas-aviso entregas-aviso--pendiente">Confirmación pendiente: puedes reintentar la misma operación sin modificar datos ni PDF. Para corregirla, consulta el historial y luego edita el formulario para generar una nueva clave.</p>}
       {historial && <>
         <div hidden={registrando}>
         {!historial.registros.length && <div className="entregas-vacio">
@@ -330,7 +455,7 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
             <span className="entregas-referencia">Registro #{registro.id}</span>
           </div>
           <dl className="traslados-datos">
-            {[["Canal", CANALES[registro.canal]], ["Destinatario", registro.destinatario], ["Destino", registro.destino],
+            {[["Canal", CANALES[registro.canal]], ["Destinatario", registro.destinatario], [registro.canal === "presencial" ? "Lugar de entrega" : "Destino", registro.destino],
               [registro.fecha_real_declarada ? "Fecha real de la actuación" : "Fecha de actuación histórica", fecha(registro.fecha_actuacion_utc)], ["Registrado en el sistema", fecha(registro.creado_en_utc)],
               ["Responsable", registro.actor_nombre], ["Observaciones", registro.observaciones || "Sin observaciones"]]
               .map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
@@ -436,17 +561,74 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
           <div className={`auth-field entregas-campo--ancho${resultado === "intento_fallido" ? " entregas-campo--destacado" : ""}`}><label htmlFor="entrega-observaciones">Observaciones {resultado === "intento_fallido" ? "(obligatorias)" : "(opcionales)"}</label>
             <textarea id="entrega-observaciones" required={resultado === "intento_fallido"} minLength={resultado === "intento_fallido" ? 10 : undefined} maxLength={2000}
               value={observaciones} disabled={cerrado} onChange={e => setObservaciones(e.target.value)} /></div>
-          <div className={`auth-field entregas-campo--ancho${resultado === "entrega_acreditada" ? " entregas-campo--destacado" : ""}`}><label htmlFor="entrega-pdf">Evidencias PDF {resultado === "entrega_acreditada" ? "(obligatorias)" : "(opcionales)"}</label>
-            <input ref={archivosInput} id="entrega-pdf" type="file" accept=".pdf,application/pdf" multiple disabled={cerrado}
-              required={resultado === "entrega_acreditada" && !archivos.length} onChange={seleccionarArchivos} />
-            <small>Hasta 5 PDF adicionales de 10 MB cada uno, sin contraseña. Para acreditar, adjunta constancia de recepción diferente al oficio de respuesta.</small></div>
-          {errorArchivos && <p ref={errorArchivosRef} tabIndex={-1} role="alert" className="entregas-campo--ancho">{errorArchivos}</p>}
-          {archivos.length > 0 && <div className="entregas-campo--ancho entregas-seleccion">
-            <strong>PDF seleccionados para este registro</strong>
-            <ul>{archivos.map((a, i) => <li key={`${i}:${a.name}`}>{a.name} · {(a.size / (1024 * 1024)).toFixed(1)} MB</li>)}</ul>
-            <button className="entregas-boton entregas-boton--secundario" type="button" disabled={cerrado}
-              onClick={() => { setArchivos([]); setErrorArchivos(""); if (archivosInput.current) archivosInput.current.value = ""; }}>Quitar PDF seleccionados</button>
-          </div>}
+          <div
+            className={`entregas-campo--ancho respuesta-adjuntos-selector${errorArchivos ? " respuesta-adjuntos-selector--error" : ""}${archivos.length ? " respuesta-adjuntos-selector--con-archivos" : ""}${arrastreArchivos ? " respuesta-adjuntos-selector--arrastrando" : ""}`}
+            onDragEnter={evento => { evento.preventDefault(); if (!cerrado) setArrastreArchivos(true); }}
+            onDragOver={evento => { evento.preventDefault(); evento.dataTransfer.dropEffect = "copy"; }}
+            onDragLeave={evento => { if (evento.currentTarget === evento.target) setArrastreArchivos(false); }}
+            onDrop={soltarArchivos}
+          >
+            <div className="respuesta-adjuntos-selector__surface">
+              <span className="respuesta-adjuntos-selector__icono" aria-hidden="true">PDF</span>
+              <p className="respuesta-adjuntos-selector__titulo">
+                Constancia de recepción adicional {resultado === "entrega_acreditada" ? "(obligatoria)" : "(opcional)"}
+              </p>
+              <p id="ayuda-entrega-archivos" className="respuesta-adjuntos-selector__ayuda">
+                Hasta 5 archivos PDF adicionales · Máximo 10 MB por archivo · Sin contraseña
+              </p>
+              <div className="respuesta-adjuntos-selector__acciones">
+                <button type="button" className="respuesta-adjuntos-selector__boton"
+                  ref={botonArchivos} disabled={cerrado}
+                  onClick={() => {
+                    if (!archivosInput.current) return;
+                    alSelectorArchivos?.(true, botonArchivos.current);
+                    archivosInput.current.click();
+                  }}>
+                  Seleccionar archivos PDF
+                </button>
+                <span>o arrástralos aquí</span>
+              </div>
+              <label className="respuesta-adjuntos-selector__etiqueta-oculta" htmlFor="entrega-pdf">
+                Constancia de recepción adicional
+              </label>
+              <input ref={archivosInput} id="entrega-pdf" type="file" accept=".pdf,application/pdf" multiple
+                disabled={cerrado} tabIndex={-1}
+                className="respuesta-adjuntos-selector__input"
+                aria-label={`Evidencias PDF ${resultado === "entrega_acreditada" ? "(obligatorias)" : "(opcionales)"}`}
+                aria-required={resultado === "entrega_acreditada"}
+                aria-invalid={Boolean(errorArchivos)}
+                aria-describedby={["ayuda-entrega-archivos", errorArchivos ? "error-entrega-archivos" : ""].filter(Boolean).join(" ")}
+                onChange={seleccionarArchivos}
+              />
+              {archivos.length > 0 && <p className="respuesta-adjuntos-selector__contador" role="status" aria-live="polite">
+                {archivos.length} de 5 archivos seleccionados
+              </p>}
+              {validandoArchivos && <p role="status" className="respuesta-adjuntos-selector__estado">Validando PDFs seleccionados…</p>}
+              {errorArchivos && <div id="error-entrega-archivos" ref={errorArchivosRef} tabIndex={-1}
+                role="alert" className="respuesta-adjuntos-error">
+                <strong>No se pudo adjuntar la constancia</strong>
+                <p>{errorArchivos}</p>
+                <span className="respuesta-adjuntos-error__ayuda">
+                  Selecciona una constancia PDF distinta al oficio de respuesta.
+                </span>
+              </div>}
+              {archivos.length > 0 && <ul className="detalle-archivos">
+                {archivos.map((archivo, i) => <li key={`${i}:${archivo.name}`}>
+                  <span className="detalle-archivo-icono" aria-hidden="true">PDF</span>
+                  <span className="detalle-archivo-nombre">{archivo.name}</span>
+                  <span className="detalle-archivo-tamano">{(archivo.size / (1024 * 1024)).toFixed(1)} MB</span>
+                  <button className="entregas-boton" type="button" aria-label="Quitar PDF seleccionados" disabled={cerrado}
+                    onClick={() => {
+                      setArchivos([]);
+                      setErrorArchivos("");
+                      if (archivosInput.current) archivosInput.current.value = "";
+                    }}>
+                    Quitar
+                  </button>
+                </li>)}
+              </ul>}
+            </div>
+          </div>
           {resultado === "entrega_acreditada" && <label className="entregas-confirmacion entregas-campo--ancho">
             <input type="checkbox" checked={confirmacionEntrega} disabled={cerrado}
               onChange={e => setConfirmacionEntrega(e.target.checked)} />

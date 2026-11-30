@@ -31,4 +31,4 @@ actuación comprensible, sin eliminar los eventos técnicos de auditoría.
 - Los demás eventos mantienen su contexto de dependencia.
 - La interfaz mantiene accesibilidad, foco y comportamiento responsive.
 
-La spec permanecerá en `proposed` hasta la revisión humana.
+La spec permanecerá en `implementing` hasta la revisión humana.

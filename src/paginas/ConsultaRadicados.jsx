@@ -92,6 +92,10 @@ const puedeVerRespuestaGlobal = (radicado, usuario) =>
   !esGlobalExterno(radicado) ||
   ["administrador", "ventanilla"].includes(usuario.rol) ||
   Number(usuario.dependencia_id) === Number(radicado.dependencia_responsable_id);
+const estadoRespuestaRadicado = (radicado) =>
+  radicado.global_agrupado
+    ? radicado.resumen_global?.estado_global || radicado.estado
+    : radicado.estado;
 const ETIQUETAS_EVENTO = {
   radicado_creado: "Radicado recibido",
   radicado_asignado: "Asignado a dependencia",
@@ -417,6 +421,8 @@ function VistaConsultaRadicados({ usuario }) {
   const entradaArchivosRespuesta = useRef(null);
   const botonSeleccionArchivosRespuesta = useRef(null);
   const selectorArchivosRespuestaAbierto = useRef(false);
+  const selectorArchivosEntregaAbierto = useRef(false);
+  const botonSelectorArchivosEntrega = useRef(null);
   const solicitudDetalle = useRef(0);
   const solicitudHistorial = useRef(0);
   const solicitudDocumento = useRef(0);
@@ -477,6 +483,8 @@ function VistaConsultaRadicados({ usuario }) {
   function cerrarRespuesta() {
     if (respuestaEnProceso.current) return;
     selectorArchivosRespuestaAbierto.current = false;
+    selectorArchivosEntregaAbierto.current = false;
+    botonSelectorArchivosEntrega.current = null;
     solicitudRespuesta.current += 1;
     liberarUrlsRespuestaEnCarga();
     setRespuestaSeleccionada(null);
@@ -860,6 +868,7 @@ function VistaConsultaRadicados({ usuario }) {
     if (respuestaEnProceso.current) return;
     const solicitud = ++solicitudRespuesta.current;
     liberarUrlsRespuestaEnCarga();
+    setVistaRegistroEntrega(false);
     setRespuestaSeleccionada(null);
     setRespuestaConsultada({
       radicado,
@@ -1982,7 +1991,7 @@ function VistaConsultaRadicados({ usuario }) {
                             </small>
                           )}
                           {["Respondido", "Entregado"].includes(
-                            radicado.estado,
+                            estadoRespuestaRadicado(radicado),
                           ) && puedeVerRespuestaGlobal(radicado, usuario) && (
                             <button
                               type="button"
@@ -2768,6 +2777,16 @@ function VistaConsultaRadicados({ usuario }) {
             }, 0);
             return;
           }
+          if (selectorArchivosEntregaAbierto.current) {
+            evento.preventDefault();
+            selectorArchivosEntregaAbierto.current = false;
+            window.setTimeout(() => {
+              if (botonSelectorArchivosEntrega.current?.isConnected) {
+                botonSelectorArchivosEntrega.current.focus({ preventScroll: true });
+              }
+            }, 0);
+            return;
+          }
           evento.preventDefault();
           cerrarRespuesta();
         }}
@@ -2924,13 +2943,15 @@ function VistaConsultaRadicados({ usuario }) {
                   </div>
                   {String(respuestaConsultada.radicado.tipo_comunicacion)
                     .trim()
-                    .toLowerCase() === "externa" &&
-                    !respuestaConsultada.radicado
-                      .destino_todas_dependencias && (
+                    .toLowerCase() === "externa" && (
                       <SeguimientoEntrega
-                        key={`${respuestaConsultada.id}:${usuario.id}`}
+                        key={`${respuestaConsultada.radicado.numero_radicado}:${respuestaConsultada.id || "respuesta"}:${usuario.id}`}
                         radicado={respuestaConsultada.radicado}
                         usuario={usuario}
+                        alSelectorArchivos={(abierto, boton) => {
+                          selectorArchivosEntregaAbierto.current = abierto;
+                          if (boton) botonSelectorArchivosEntrega.current = boton;
+                        }}
                         alVistaRegistro={setVistaRegistroEntrega}
                         alEntregaConfirmada={(estado) => {
                           if (!estado) return;
@@ -2938,7 +2959,18 @@ function VistaConsultaRadicados({ usuario }) {
                             actual.map((fila) =>
                               fila.numero_radicado ===
                               respuestaConsultada.radicado.numero_radicado
-                                ? { ...fila, estado }
+                                ? {
+                                    ...fila,
+                                    estado,
+                                    ...(fila.global_agrupado && fila.resumen_global
+                                      ? {
+                                          resumen_global: {
+                                            ...fila.resumen_global,
+                                            estado_global: estado,
+                                          },
+                                        }
+                                      : {}),
+                                  }
                                 : fila,
                             ),
                           );
@@ -2966,7 +2998,7 @@ function VistaConsultaRadicados({ usuario }) {
                     !respuestaConsultada.radicado
                       .destino_todas_dependencias && (
                       <TrazabilidadInterna
-                        key={`${respuestaConsultada.id}:${usuario.id}`}
+                        key={`${respuestaConsultada.radicado.numero_radicado}:${respuestaConsultada.id || "respuesta"}:${usuario.id}`}
                         radicado={respuestaConsultada.radicado}
                         usuario={usuario}
                         alRecepcionActualizada={(recepcion) => {
