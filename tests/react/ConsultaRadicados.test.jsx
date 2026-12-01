@@ -400,7 +400,7 @@ describe("consulta de radicados React", () => {
     await consulta.findByText("Respuesta ficticia.");
     await act(async () => fireEvent.click(consulta.getByRole("button", { name: "Ver seguimiento de entrega" })));
     await act(async () => fireEvent.click(consulta.getByRole("button", { name: "Registrar envío/entrega" })));
-    const boton = consulta.getByRole("button", { name: "Confirmar envío/entrega" });
+    const boton = consulta.getByRole("button", { name: "Registrar envío" });
     const formularioEntrega = document.getElementById(boton.getAttribute("form"));
     expect(consulta.getByRole("heading", { name: /Registrar envío\/entrega.*RAD-001/ })).toBeTruthy();
     expect(consulta.queryByRole("region", { name: "Resumen de la respuesta" })).toBeNull();

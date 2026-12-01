@@ -865,7 +865,8 @@
   white-space: nowrap;
 }
 
-.estado-global {
+#tabla-radicados .estado-global,
+#tabla-radicados .estado-final {
   display: inline-block;
   padding: 0.4rem 0.65rem;
   border: 1px solid #cbd5e1;

@@ -29,7 +29,10 @@ async function abrir() {
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Ver seguimiento de entrega" })));
   expect(screen.getByText(/Seguimiento:/)).toBeTruthy();
 }
-function formulario() { return screen.getByRole("button", { name: /Confirmar envío\/entrega|Reintentar registro|Crear nuevo intento/ }).closest("form"); }
+function formulario() { return screen.getByRole("button", { name: /Registrar envío|Registrar entrega|Registrar intento fallido|Acreditar entrega|Reintentar registro/ }).closest("form"); }
+function elegirResultado(nombre) {
+  fireEvent.click(screen.getByRole("radio", { name: new RegExp(nombre) }));
+}
 async function completar() {
   solicitarApi.mockResolvedValueOnce(json({ success: true, documentos: [] }));
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Registrar envío/entrega" })));
@@ -57,13 +60,108 @@ describe("seguimiento manual de entrega", () => {
     const form = formulario();
     expect(form.getAttribute("aria-labelledby")).toBe("entrega-formulario-titulo");
     expect(form.getAttribute("aria-describedby")).toBe("entrega-formulario-ayuda");
-    expect(screen.getByRole("heading", { name: "Registrar envío/entrega" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Registrar envío" })).toBeTruthy();
     expect(screen.getByText(/Registro manual: no envía correos/).className)
       .toContain("entregas-aviso--legal");
-    fireEvent.change(screen.getByLabelText("Fecha y hora de actuación (Bogotá)"),
-      { target: { value: "2999-01-01T10:00" } });
+    fireEvent.change(screen.getByLabelText("Fecha de actuación (Bogotá)"),
+      { target: { value: "2999-01-01" } });
+    fireEvent.change(screen.getByLabelText("Hora de actuación (Bogotá)"),
+      { target: { value: "10:00:00" } });
     fireEvent.submit(form);
     expect(screen.getByRole("alert").className).toContain("entregas-mensaje--error");
+  });
+  it("explica la zona horaria, el formato y conserva fecha y hora accesibles", async () => {
+    render(<SeguimientoEntrega {...props()} />); await abrir(); await completar();
+    const fecha = screen.getByLabelText("Fecha de actuación (Bogotá)");
+    const hora = screen.getByLabelText("Hora de actuación (Bogotá)");
+    expect(fecha.getAttribute("aria-describedby")).toBe("ayuda-entrega-fecha");
+    expect(hora.getAttribute("aria-describedby")).toBe("ayuda-entrega-fecha");
+    expect(screen.getByText(/hora de Bogotá \(UTC-5\)/)).toBeTruthy();
+    expect(screen.getByText(/Formato: día\/mes\/año, hora, minutos y segundos/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Usar ahora" }));
+    expect(fecha.value).toMatch(/^\d{4}-\d\d-\d\d$/);
+    expect(hora.value).toMatch(/^\d\d:\d\d:\d\d$/);
+  });
+  it("muestra dentro del modal el error nativo de fecha futura y conserva el valor", async () => {
+    render(<SeguimientoEntrega {...props()} />); await abrir(); await completar();
+    const campo = screen.getByLabelText("Fecha de actuación (Bogotá)");
+    fireEvent.change(campo, { target: { value: "2999-01-01" } });
+    fireEvent.invalid(campo);
+    expect(screen.getByRole("alert").textContent).toContain("no puede ser futura");
+    expect(campo.value).toBe("2999-01-01");
+  });
+  it("muestra dentro del modal el error de fecha vacía", async () => {
+    render(<SeguimientoEntrega {...props()} />); await abrir(); await completar();
+    const campo = screen.getByLabelText("Fecha de actuación (Bogotá)");
+    fireEvent.change(campo, { target: { value: "" } });
+    fireEvent.invalid(campo);
+    expect(screen.getByRole("alert").textContent).toContain("Indica la fecha y hora real");
+    expect(campo.value).toBe("");
+  });
+  it("muestra dentro del modal el error de hora vacía y enfoca el campo faltante", async () => {
+    render(<SeguimientoEntrega {...props()} />); await abrir(); await completar();
+    const campo = screen.getByLabelText("Hora de actuación (Bogotá)");
+    fireEvent.change(campo, { target: { value: "" } });
+    fireEvent.invalid(campo);
+    expect(screen.getByRole("alert").textContent).toContain("Indica la fecha y hora real");
+    await waitFor(() => expect(document.activeElement).toBe(campo));
+    expect(campo.value).toBe("");
+  });
+  it("limpia el resultado anterior al abrir un nuevo registro y explica el siguiente paso", async () => {
+    render(<SeguimientoEntrega {...props()} />); await abrir(); await completar();
+    solicitarApi.mockImplementation((ruta, opciones) => esPostEntrega(ruta, opciones)
+      ? Promise.resolve(json({ success: true, registro: { ...registro, resultado: "enviado" } }))
+      : ruta.endsWith("/documentos-respuesta")
+        ? Promise.resolve(json({ success: true, documentos: [] }))
+        : Promise.resolve(historial([{ ...registro, resultado: "enviado", evidencias: [] }], { resumen: "enviado" })));
+    fireEvent.submit(formulario());
+    await screen.findByText("Registro de envío/entrega confirmado.");
+    fireEvent.click(screen.getByRole("button", { name: "Registrar envío/entrega" }));
+    expect(screen.queryByText("Registro de envío/entrega confirmado.")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Registrar envío" })).toBeTruthy();
+    expect(screen.getByText(/Este radicado ya tiene un envío registrado/)).toBeTruthy();
+  });
+  it("presenta las tres actuaciones con requisitos y acciones claros", async () => {
+    render(<SeguimientoEntrega {...props()} />); await abrir(); await completar();
+    expect(screen.getByRole("radio", { name: /Envío registrado/ })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: /Intento fallido/ })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: /Entrega acreditada/ })).toBeTruthy();
+    expect(screen.getByText("La respuesta fue enviada; no significa que haya sido recibida.")).toBeTruthy();
+    expect(screen.getByText("No fue posible entregar la respuesta.")).toBeTruthy();
+    expect(screen.getByText("El destinatario recibió la respuesta.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Registrar envío" })).toBeTruthy();
+    expect(screen.getByLabelText("Observaciones de la actuación (opcionales)").required).toBe(false);
+    elegirResultado("Intento fallido");
+    expect(screen.getByRole("radio", { name: /Intento fallido/ }).checked).toBe(true);
+    expect(screen.getByRole("button", { name: "Registrar intento fallido" })).toBeTruthy();
+    expect(screen.getByText("0/10 caracteres mínimos")).toBeTruthy();
+    expect(screen.getByText(/Requisitos para continuar/)).toBeTruthy();
+    elegirResultado("Entrega acreditada");
+    expect(screen.getByRole("button", { name: "Acreditar entrega" })).toBeTruthy();
+    expect(screen.getByText(/Constancia de recepción adjunta pendiente/)).toBeTruthy();
+  });
+  it("bloquea un intento fallido vacío, muestra la ayuda y enfoca observaciones", async () => {
+    render(<SeguimientoEntrega {...props()} />); await abrir(); await completar();
+    elegirResultado("Intento fallido");
+    const campo = screen.getByLabelText("Observaciones de la actuación (obligatorias)");
+    fireEvent.submit(formulario());
+    expect(screen.getByRole("alert").textContent).toContain("al menos 10 caracteres");
+    await waitFor(() => expect(document.activeElement).toBe(campo));
+    expect(solicitarApi.mock.calls.some(([ruta, opciones]) => esPostEntrega(ruta, opciones))).toBe(false);
+    fireEvent.change(campo, { target: { value: "No fue posible ubicar al destinatario." } });
+    expect(screen.getByText(/\/10 caracteres mínimos/)).toBeTruthy();
+  });
+  it("permite registrar un intento fallido con diez caracteres y conserva enviado opcional", async () => {
+    solicitarApi.mockImplementation((ruta, opciones) => esPostEntrega(ruta, opciones)
+      ? Promise.resolve(json({ success: true, registro }))
+      : Promise.resolve(ruta.endsWith("/documentos-respuesta")
+        ? json({ success: true, documentos: [] }) : historial()));
+    render(<SeguimientoEntrega {...props()} />); await abrir(); await completar();
+    elegirResultado("Intento fallido");
+    fireEvent.change(screen.getByLabelText("Observaciones de la actuación (obligatorias)"), { target: { value: "No se logró entregar" } });
+    await act(async () => fireEvent.submit(formulario()));
+    await screen.findByText("Registro de envío/entrega confirmado.");
+    expect(solicitarApi.mock.calls.some(([ruta, opciones]) => esPostEntrega(ruta, opciones))).toBe(true);
   });
   it("presenta la constancia con el selector visual de adjuntos", async () => {
     render(<SeguimientoEntrega {...props()} />); await abrir(); await completar();
@@ -73,7 +171,7 @@ describe("seguimiento manual de entrega", () => {
       .toMatch(/Constancia de recepción adicional/);
     expect(screen.getByRole("button", { name: "Seleccionar archivos PDF" })).toBeTruthy();
     expect(screen.getByText("o arrástralos aquí")).toBeTruthy();
-    expect(screen.getByText(/Hasta 5 archivos PDF adicionales/)).toBeTruthy();
+    expect(screen.getByText(/Hasta 5 archivos PDF/)).toBeTruthy();
   });
   it("muestra contador, tarjeta y permite cargar por arrastre y quitar la constancia", async () => {
     render(<SeguimientoEntrega {...props()} />); await abrir(); await completar();
@@ -89,29 +187,34 @@ describe("seguimiento manual de entrega", () => {
     expect(screen.queryByText("constancia-arrastrada.pdf")).toBeNull();
     expect(screen.queryByText("1 de 5 archivos seleccionados")).toBeNull();
   });
-  it("fecha anterior exige justificacion, rechaza futuro y congela la fecha durante replay", async () => {
+  it("rechaza fecha anterior aunque se hubiera usado una justificacion y permite fecha igual o posterior", async () => {
     render(<SeguimientoEntrega {...props()} />); await abrir(); await completar();
-    const campo = screen.getByLabelText("Fecha y hora de actuación (Bogotá)");
-    fireEvent.change(campo, { target: { value: "2024-12-01T10:30" } });
-    const motivo = screen.getByLabelText("Justificación de actuación anterior a la respuesta");
-    expect(motivo.required).toBe(true);
+    const campo = screen.getByLabelText("Fecha de actuación (Bogotá)");
+    const hora = screen.getByLabelText("Hora de actuación (Bogotá)");
+    fireEvent.change(campo, { target: { value: "2024-12-01" } });
+    fireEvent.change(hora, { target: { value: "10:30:00" } });
+    expect(screen.queryByLabelText("Justificación de actuación anterior a la respuesta")).toBeNull();
     fireEvent.submit(formulario());
-    expect(screen.getByRole("alert").textContent).toContain("justifica");
+    expect(screen.getByRole("alert").textContent).toContain("no puede ser anterior");
     expect(solicitarApi.mock.calls.some(([ruta, o]) => esPostEntrega(ruta, o))).toBe(false);
-    fireEvent.change(motivo, { target: { value: "Registro posterior de la respuesta." } });
+    await waitFor(() => expect(document.activeElement).toBe(campo));
+    fireEvent.change(campo, { target: { value: "2025-01-01" } });
+    fireEvent.change(hora, { target: { value: "00:00:00" } });
     const pendiente = diferida();
-    solicitarApi.mockReturnValueOnce(pendiente.promise);
+    solicitarApi.mockImplementation((ruta, opciones) => esPostEntrega(ruta, opciones)
+      ? pendiente.promise
+      : ruta.endsWith("/documentos-respuesta") ? json({ success: true, documentos: [] }) : historial());
     fireEvent.submit(formulario());
     const form = solicitarApi.mock.calls.find(([ruta, o]) => esPostEntrega(ruta, o))[1].body;
-    expect(form.get("justificacion_fecha_anterior")).toBe("Registro posterior de la respuesta.");
-    expect(form.get("fecha_actuacion")).toContain("2024-12-01T10:30");
+    expect(form.get("justificacion_fecha_anterior")).toBe("");
+    expect(form.get("fecha_actuacion")).toBe("2025-01-01T00:00:00");
     await act(async () => pendiente.reject(new Error("Sin confirmación")));
     expect(campo.disabled).toBe(true);
-    expect(motivo.disabled).toBe(true);
   });
   it("fecha futura no permite POST, historico y fecha real se distinguen al consultar", async () => {
     render(<SeguimientoEntrega {...props()} />); await abrir(); await completar();
-    fireEvent.change(screen.getByLabelText("Fecha y hora de actuación (Bogotá)"), { target: { value: "2999-01-01T10:00" } });
+    fireEvent.change(screen.getByLabelText("Fecha de actuación (Bogotá)"), { target: { value: "2999-01-01" } });
+    fireEvent.change(screen.getByLabelText("Hora de actuación (Bogotá)"), { target: { value: "10:00:00" } });
     fireEvent.submit(formulario());
     expect(screen.getByRole("alert").textContent).toContain("no futura");
     expect(document.activeElement).toBe(screen.getByRole("alert"));
@@ -165,11 +268,11 @@ describe("seguimiento manual de entrega", () => {
     const input = screen.getByLabelText("Evidencias PDF (opcionales)");
     fireEvent.change(input, { target: { files: [new File(["fixture"], "pendiente.pdf", { type: "application/pdf" })] } });
     expect(screen.getByRole("status", { name: "" }).textContent).toContain("Validando PDFs");
-    expect(screen.getByRole("button", { name: "Confirmar envío/entrega" }).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "Registrar envío" }).disabled).toBe(true);
     await act(async () => pendiente.resolve(json({ success: true, archivos: [{ nombre_archivo: "pendiente.pdf", tamano_bytes: 7 }] })));
     await screen.findByText(/pendiente\.pdf/);
     await waitFor(() => expect(input.disabled).toBe(false));
-    expect(screen.getByRole("button", { name: "Confirmar envío/entrega" }).disabled).toBe(false);
+    expect(screen.getByRole("button", { name: "Registrar envío" }).disabled).toBe(false);
   });
   it("timeout de prevalidacion libera la carga y conserva la seleccion valida anterior", async () => {
     solicitarApi.mockImplementation(ruta => ruta.endsWith("/validar-archivos")
@@ -210,7 +313,7 @@ describe("seguimiento manual de entrega", () => {
       : Promise.resolve(historial()));
     fireEvent.submit(formulario());
     await screen.findByText("El radicado ya tiene una entrega final acreditada.");
-    expect(screen.getByRole("button", { name: "Confirmar envío/entrega" }).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "Registrar envío" }).disabled).toBe(true);
     const volver = screen.getByRole("button", { name: "Volver al historial" });
     expect(volver.disabled).toBe(false);
     fireEvent.click(volver);
@@ -265,8 +368,8 @@ describe("seguimiento manual de entrega", () => {
     const nuevoArchivo = new File(["nuevo"], "constancia-corregida.pdf", { type: "application/pdf" });
     fireEvent.change(screen.getByLabelText("Evidencias PDF (opcionales)"), { target: { files: [nuevoArchivo] } });
     await screen.findByText(/constancia-corregida\.pdf/);
-    expect(screen.getByRole("button", { name: "Crear nuevo intento" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Crear nuevo intento" }));
+    expect(screen.getByRole("button", { name: "Registrar envío" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Registrar envío" }));
     await screen.findByText("Registro de envío/entrega confirmado.");
     const posts = solicitarApi.mock.calls.filter(([ruta, opciones]) => esPostEntrega(ruta, opciones));
     expect(posts).toHaveLength(2);
@@ -309,7 +412,8 @@ describe("seguimiento manual de entrega", () => {
     const primero = screen.getByRole("checkbox", { name: /oficio-uno/ });
     const segundo = screen.getByRole("checkbox", { name: /oficio-dos/ });
     expect(primero.checked).toBe(true); expect(segundo.checked).toBe(true);
-    expect(screen.getByLabelText("Fecha y hora de actuación (Bogotá)").required).toBe(true);
+    expect(screen.getByLabelText("Fecha de actuación (Bogotá)").required).toBe(true);
+    expect(screen.getByLabelText("Hora de actuación (Bogotá)").required).toBe(true);
     fireEvent.click(primero);
     fireEvent.click(screen.getByRole("button", { name: "Volver al historial" }));
     fireEvent.click(screen.getByRole("button", { name: "Registrar envío/entrega" }));
@@ -328,12 +432,12 @@ describe("seguimiento manual de entrega", () => {
     render(<SeguimientoEntrega {...props()} />); await abrir();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Registrar envío/entrega" })));
     await screen.findByText("PDF no disponible");
-    expect(screen.getByRole("button", { name: "Confirmar envío/entrega" }).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "Registrar envío" }).disabled).toBe(true);
     expect(screen.queryByText("La respuesta institucional no tiene PDF adjuntos.")).toBeNull();
     solicitarApi.mockResolvedValue(json({ success: true, documentos: [] }));
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Reintentar documentos de respuesta" })));
     await screen.findByText("La respuesta institucional no tiene PDF adjuntos.");
-    expect(screen.getByRole("button", { name: "Confirmar envío/entrega" }).disabled).toBe(false);
+    expect(screen.getByRole("button", { name: "Registrar envío" }).disabled).toBe(false);
   });
   it("permite actualizar un catalogo cambiado sin perder el destinatario", async () => {
     render(<SeguimientoEntrega {...props()} />); await abrir(); await completar();
@@ -366,18 +470,18 @@ describe("seguimiento manual de entrega", () => {
   });
   it("muestra estado vacio sin formulario ni paginacion; abre por accion y devuelve foco", async () => {
     render(<SeguimientoEntrega {...props()} />); await abrir();
-    expect(screen.queryByRole("button", { name: "Confirmar envío/entrega" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Registrar envío" })).toBeNull();
     expect(screen.queryByRole("navigation", { name: "Páginas de entregas" })).toBeNull();
     const abrirBoton = screen.getByRole("button", { name: "Registrar envío/entrega" });
     fireEvent.click(abrirBoton);
     expect(document.activeElement).toBe(screen.getByLabelText("Canal"));
     fireEvent.click(screen.getByRole("button", { name: "Volver al historial" }));
     expect(document.activeElement).toBe(abrirBoton);
-    expect(screen.queryByRole("button", { name: "Confirmar envío/entrega" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Registrar envío" })).toBeNull();
   });
   it("conserva borrador y PDF al volver al historial; permite quitar archivos", async () => {
     render(<SeguimientoEntrega {...props()} />); await abrir(); await completar();
-    fireEvent.change(screen.getByLabelText("Resultado"), { target: { value: "entrega_acreditada" } });
+    elegirResultado("Entrega acreditada");
     const pdf = new File(["fixture"], "borrador.pdf", { type: "application/pdf" });
     fireEvent.change(screen.getByLabelText("Evidencias PDF (obligatorias)"), { target: { files: [pdf] } });
     await screen.findByText(/borrador\.pdf/);
@@ -385,7 +489,8 @@ describe("seguimiento manual de entrega", () => {
     fireEvent.click(screen.getByRole("button", { name: "Volver al historial" }));
     fireEvent.click(screen.getByRole("button", { name: "Registrar envío/entrega" }));
     expect(screen.getByLabelText("Destinatario").value).toBe("Otro destinatario ficticio");
-    expect(screen.getByLabelText("Fecha y hora de actuación (Bogotá)").value).toBeTruthy();
+    expect(screen.getByLabelText("Fecha de actuación (Bogotá)").value).toBeTruthy();
+    expect(screen.getByLabelText("Hora de actuación (Bogotá)").value).toBeTruthy();
     expect(screen.getByText(/borrador.pdf/)).toBeTruthy();
     expect(screen.getByLabelText("Evidencias PDF (obligatorias)").required).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Quitar PDF seleccionados" }));
@@ -395,7 +500,7 @@ describe("seguimiento manual de entrega", () => {
   });
   it("envia PDF conservado tras reabrir el formulario sin exigir nueva seleccion", async () => {
     render(<SeguimientoEntrega {...props()} />); await abrir(); await completar();
-    fireEvent.change(screen.getByLabelText("Resultado"), { target: { value: "entrega_acreditada" } });
+    elegirResultado("Entrega acreditada");
     const pdf = new File(["fixture"], "conservado.pdf", { type: "application/pdf" });
     fireEvent.change(screen.getByLabelText("Evidencias PDF (obligatorias)"), { target: { files: [pdf] } });
     await screen.findByText(/conservado\.pdf/);
@@ -426,7 +531,7 @@ describe("seguimiento manual de entrega", () => {
     render(<SeguimientoEntrega {...props()} />); await abrir(); await completar();
     expect(screen.getByLabelText("Correo de destino").value).toBe("fixture@example.test");
     expect(screen.getByLabelText("Destinatario").value).toBe("Persona ficticia");
-    fireEvent.change(screen.getByLabelText("Resultado"), { target: { value: "entrega_acreditada" } });
+    elegirResultado("Entrega acreditada");
     const evidencia = screen.getByLabelText("Evidencias PDF (obligatorias)");
     expect(evidencia.required).toBe(false);
     expect(evidencia.getAttribute("aria-required")).toBe("true");
@@ -434,27 +539,60 @@ describe("seguimiento manual de entrega", () => {
     expect(screen.getByRole("alert").textContent).toContain("Acreditar requiere evidencia");
     expect(formulario().isConnected).toBe(true);
     expect(solicitarApi).toHaveBeenCalledTimes(2);
-    fireEvent.change(screen.getByLabelText("Resultado"), { target: { value: "intento_fallido" } });
-    expect(screen.getByLabelText("Observaciones (obligatorias)").required).toBe(true);
+    elegirResultado("Intento fallido");
+    expect(screen.getByLabelText("Observaciones de la actuación (obligatorias)").required).toBe(true);
     fireEvent.change(screen.getByLabelText("Canal"), { target: { value: "presencial" } });
-    expect(screen.getByLabelText("Lugar o dirección de entrega").value).toBe("");
+    expect(screen.getByLabelText("Lugar de entrega").value).toBe("");
   });
   it("conserva el destino editado por cada canal y muestra el resumen de preparación", async () => {
     render(<SeguimientoEntrega {...props()} />); await abrir(); await completar();
     const destino = screen.getByLabelText("Correo de destino");
     fireEvent.change(destino, { target: { value: "nuevo@example.test" } });
     fireEvent.change(screen.getByLabelText("Canal"), { target: { value: "presencial" } });
-    const presencial = screen.getByLabelText("Lugar o dirección de entrega");
+    const presencial = screen.getByLabelText("Lugar de entrega");
     fireEvent.change(presencial, { target: { value: "Ventanilla principal" } });
     fireEvent.change(screen.getByLabelText("Canal"), { target: { value: "correo_electronico" } });
     expect(screen.getByLabelText("Correo de destino").value).toBe("nuevo@example.test");
     fireEvent.change(screen.getByLabelText("Canal"), { target: { value: "presencial" } });
-    expect(screen.getByLabelText("Lugar o dirección de entrega").value).toBe("Ventanilla principal");
-    expect(screen.getByText("Formulario listo para confirmar")).toBeTruthy();
-    expect(screen.getByText(/Datos del destinatario y destino completo/)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Resultado"), { target: { value: "entrega_acreditada" } });
-    expect(screen.getByText("Revisión antes de confirmar")).toBeTruthy();
+    expect(screen.getByLabelText("Lugar de entrega").value).toBe("Ventanilla principal");
+    expect(screen.getByText("Todo listo para registrar")).toBeTruthy();
+    expect(screen.getByText(/Datos del destinatario y destino listo/)).toBeTruthy();
+    elegirResultado("Entrega acreditada");
+    expect(screen.getByText("Requisitos para continuar")).toBeTruthy();
     expect(screen.getByText(/Constancia de recepción adjunta pendiente/)).toBeTruthy();
+  });
+  it("contextualiza las tres actuaciones presenciales sin cambiar sus valores internos", async () => {
+    render(<SeguimientoEntrega {...props()} />); await abrir(); await completar();
+    fireEvent.change(screen.getByLabelText("Canal"), { target: { value: "presencial" } });
+    expect(screen.getByLabelText("Lugar de entrega")).toBeTruthy();
+    expect(screen.getByRole("radio", { name: /Entrega registrada/ })).toBeTruthy();
+    expect(screen.getByText("Se registró la gestión presencial; esto no acredita que el ciudadano recibió la respuesta.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Registrar entrega" })).toBeTruthy();
+    elegirResultado("Intento fallido");
+    expect(screen.getByLabelText("Motivo del intento fallido (obligatorias)").required).toBe(true);
+    expect(screen.getByText("No fue posible entregar la respuesta en el lugar indicado.")).toBeTruthy();
+    elegirResultado("Entrega acreditada");
+    expect(screen.getByText("El ciudadano recibió la respuesta en el lugar indicado.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Acreditar entrega" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Canal"), { target: { value: "correo_electronico" } });
+    expect(screen.getByRole("radio", { name: /Envío registrado/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Acreditar entrega" })).toBeTruthy();
+    expect(screen.getByLabelText("Correo de destino")).toBeTruthy();
+  });
+  it("envía presencial con los valores internos actuales del FormData", async () => {
+    render(<SeguimientoEntrega {...props()} />); await abrir(); await completar();
+    fireEvent.change(screen.getByLabelText("Canal"), { target: { value: "presencial" } });
+    fireEvent.change(screen.getByLabelText("Lugar de entrega"), { target: { value: "Ventanilla principal" } });
+    solicitarApi.mockImplementation((ruta, opciones) => esPostEntrega(ruta, opciones)
+      ? Promise.resolve(json({ success: true, registro: { ...registro, resultado: "enviado", canal: "presencial" } }))
+      : ruta.endsWith("/documentos-respuesta")
+        ? Promise.resolve(json({ success: true, documentos: [] })) : Promise.resolve(historial()));
+    fireEvent.submit(formulario());
+    await screen.findByText("Registro de envío/entrega confirmado.");
+    const post = solicitarApi.mock.calls.find(([ruta, opciones]) => esPostEntrega(ruta, opciones));
+    expect(post[1].body.get("canal")).toBe("presencial");
+    expect(post[1].body.get("resultado")).toBe("enviado");
+    expect(post[1].body.get("destino")).toBe("Ventanilla principal");
   });
   it("identifica el lugar de entrega cuando el canal es presencial", async () => {
     solicitarApi.mockResolvedValue(historial([{ ...registro, canal: "presencial", destino: "Ventanilla principal" }]));
@@ -466,14 +604,14 @@ describe("seguimiento manual de entrega", () => {
   it("requiere confirmación explícita para acreditar la entrega", async () => {
     render(<SeguimientoEntrega {...props()} />); await abrir(); await completar();
     const archivo = new File(["constancia"], "constancia.pdf", { type: "application/pdf" });
-    fireEvent.change(screen.getByLabelText("Resultado"), { target: { value: "entrega_acreditada" } });
+    elegirResultado("Entrega acreditada");
     fireEvent.change(screen.getByLabelText("Evidencias PDF (obligatorias)"), { target: { files: [archivo] } });
     await screen.findByText(/constancia\.pdf/);
     fireEvent.submit(formulario());
     expect(screen.getByRole("alert").textContent).toContain("Confirma que la entrega ocurrió");
     expect(solicitarApi.mock.calls.some(([ruta, o]) => esPostEntrega(ruta, o))).toBe(false);
     fireEvent.click(screen.getByLabelText(/Confirmo que la entrega ocurrió/));
-    expect(screen.getByText(/Confirmación del operador completo/)).toBeTruthy();
+    expect(screen.getByText(/Confirmación del operador listo/)).toBeTruthy();
   });
   it.each([
     [new File(["x"], "imagen.png")],
@@ -512,7 +650,7 @@ describe("seguimiento manual de entrega", () => {
       ? json({ success: true, registro: { ...registro, resultado: "enviado" } }) : historial()));
     fireEvent.submit(form);
     await screen.findByText("Registro de envío/entrega confirmado.");
-    expect(screen.queryByRole("button", { name: "Confirmar envío/entrega" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Registrar envío" })).toBeNull();
     const titulo = screen.getByRole("heading", { name: "Envío y entrega de la respuesta" });
     await waitFor(() => expect(document.activeElement).toBe(titulo));
     const posts = solicitarApi.mock.calls.filter(([ruta, o]) => esPostEntrega(ruta, o));
@@ -524,7 +662,7 @@ describe("seguimiento manual de entrega", () => {
     render(<SeguimientoEntrega {...props()} />);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Ver seguimiento de entrega" })));
     expect(screen.getByRole("alert").textContent).toBe("Falta migración 025");
-    expect(screen.queryByRole("button", { name: "Confirmar envío/entrega" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Registrar envío" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Actualizar entregas" }));
     await screen.findByText(/Seguimiento:/); await completar();
     solicitarApi.mockRejectedValueOnce(Object.assign(new Error("Destino inválido"), { status: 400 }));
@@ -535,7 +673,7 @@ describe("seguimiento manual de entrega", () => {
   it("acreditacion bloquea registro; anula con motivo, conserva tarjeta y evidencia", async () => {
     solicitarApi.mockResolvedValue(historial([registro]));
     render(<SeguimientoEntrega {...props("administrador")} />); await abrir();
-    expect(screen.queryByRole("button", { name: "Confirmar envío/entrega" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Registrar envío" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Anular registro 1" }));
     expect(document.activeElement).toBe(screen.getByLabelText("Motivo de anulación"));
     fireEvent.change(screen.getByLabelText("Motivo de anulación"), { target: { value: "  Corrección ficticia documentada.  " } });
@@ -560,7 +698,7 @@ describe("seguimiento manual de entrega", () => {
       ? json({ success: true, estado: "Entregado", registro: confirmado })
       : Promise.resolve(historial()));
     const archivo = new File(["constancia"], "constancia.pdf", { type: "application/pdf" });
-    fireEvent.change(screen.getByLabelText("Resultado"), { target: { value: "entrega_acreditada" } });
+    elegirResultado("Entrega acreditada");
     fireEvent.change(screen.getByLabelText("Evidencias PDF (obligatorias)"), { target: { files: [archivo] } });
     await screen.findByText(/constancia\.pdf/);
     fireEvent.click(screen.getByLabelText(/Confirmo que la entrega ocurrió/));

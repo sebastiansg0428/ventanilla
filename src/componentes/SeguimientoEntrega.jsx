@@ -5,11 +5,27 @@ import { convertirFechaBogota } from "../servicios/fechas";
 
 const RESULTADOS = { pendiente_de_envio: "Pendiente de envío", enviado: "Envío registrado",
   entrega_acreditada: "Entrega acreditada", intento_fallido: "Intento fallido" };
+const RESULTADOS_OPCIONES = [
+  { valor: "enviado", titulo: "Envío registrado", descripcion: "La respuesta fue enviada; no significa que haya sido recibida." },
+  { valor: "intento_fallido", titulo: "Intento fallido", descripcion: "No fue posible entregar la respuesta." },
+  { valor: "entrega_acreditada", titulo: "Entrega acreditada", descripcion: "El destinatario recibió la respuesta." },
+];
+const RESULTADOS_OPCIONES_PRESENCIAL = [
+  { valor: "enviado", titulo: "Entrega registrada", descripcion: "Se registró la gestión presencial; esto no acredita que el ciudadano recibió la respuesta." },
+  { valor: "intento_fallido", titulo: "Intento fallido", descripcion: "No fue posible entregar la respuesta en el lugar indicado." },
+  { valor: "entrega_acreditada", titulo: "Entrega acreditada", descripcion: "El ciudadano recibió la respuesta en el lugar indicado." },
+];
 const CANALES = { correo_electronico: "Correo electrónico (manual)", presencial: "Entrega presencial", mensajeria: "Correo físico o mensajería" };
 const incierto = (error) => !error.status || error.status >= 500 || error.resultadoIncierto;
 const TIEMPOS_SOLICITUD = { documentos: 30000, archivos: 30000, entrega: 60000 };
 const idValido = valor => Number.isSafeInteger(valor) && valor > 0;
 const ahoraBogota = () => new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 19);
+const separarFechaActuacion = valor => {
+  const [dia = "", hora = ""] = String(valor || "").split("T");
+  return { dia, hora };
+};
+const combinarFechaActuacion = (dia, hora) => dia && hora
+  ? `${dia}T${hora.length === 5 ? `${hora}:00` : hora}` : "";
 const fechaValida = valor => typeof valor === "string" &&
   /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{1,6})?$/.test(valor) &&
   Number.isFinite(new Date(`${valor.replace(" ", "T")}Z`).getTime());
@@ -76,8 +92,9 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
   const [errorDocumentos, setErrorDocumentos] = useState("");
   const [revisionDocumentos, setRevisionDocumentos] = useState(0);
   const [fechaActuacion, setFechaActuacion] = useState("");
+  const [fechaActuacionDia, setFechaActuacionDia] = useState("");
+  const [horaActuacion, setHoraActuacion] = useState("");
   const [fechaRespuesta, setFechaRespuesta] = useState(null);
-  const [justificacionFecha, setJustificacionFecha] = useState("");
   const [avisoDocumentos, setAvisoDocumentos] = useState("");
   const [errorArchivos, setErrorArchivos] = useState("");
   const [observaciones, setObservaciones] = useState("");
@@ -106,6 +123,9 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
   const anularBoton = useRef(null);
   const errorRef = useRef(null);
   const errorArchivosRef = useRef(null);
+  const observacionesInput = useRef(null);
+  const fechaInput = useRef(null);
+  const horaInput = useRef(null);
   const validacionArchivos = useRef(0);
   const accesoRef = useRef(alPerderAcceso);
   const procesoRef = useRef(alProceso);
@@ -115,11 +135,21 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
   const central = ["ventanilla", "administrador"].includes(usuario.rol);
   const fechaElegida = convertirFechaBogota(fechaActuacion);
   const fechaAnterior = fechaElegida && fechaRespuesta !== null && fechaElegida.getTime() < fechaRespuesta * 1000;
+  const ahoraLocal = ahoraBogota();
+  const hoyBogota = ahoraLocal.slice(0, 10);
+  const horaMaxima = fechaActuacionDia === hoyBogota ? ahoraLocal.slice(11) : undefined;
   const destino = destinos[canal] || "";
-  const faltaFecha = !fechaElegida || fechaElegida.getTime() > Date.now() ||
-    (fechaAnterior && justificacionFecha.trim().length < 10);
+  const faltaFecha = !fechaElegida || fechaElegida.getTime() > Date.now() || fechaAnterior;
   const faltaObservaciones = resultado === "intento_fallido" && observaciones.trim().length < 10;
   const faltaEvidencia = resultado === "entrega_acreditada" && !archivos.length;
+  const opcionesResultado = canal === "presencial" ? RESULTADOS_OPCIONES_PRESENCIAL : RESULTADOS_OPCIONES;
+  const etiquetaDestino = canal === "correo_electronico" ? "Correo de destino"
+    : canal === "presencial" ? "Lugar de entrega" : "Lugar o dirección de entrega";
+  const etiquetaObservaciones = canal === "presencial" && resultado === "intento_fallido"
+    ? "Motivo del intento fallido" : "Observaciones de la actuación";
+  const ayudaObservaciones = resultado === "intento_fallido"
+    ? "Explica qué ocurrió. Escribe al menos 10 caracteres."
+    : "Puedes dejar una nota sobre esta actuación si lo necesitas.";
   const preparacion = [
     ["Datos del destinatario y destino", !destinatario.trim() || !destino.trim()],
     ["Fecha real válida", faltaFecha],
@@ -263,8 +293,20 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
     if (!usaIntentoExistente && !anulacion && (!documentos || errorDocumentos || historial?.fecha_real_disponible !== true)) {
       setError("No se puede confirmar hasta cargar los documentos y activar la migración 029."); return;
     }
+    if (!usaIntentoExistente && !anulacion && fechaAnterior) {
+      setError("La fecha de actuación no puede ser anterior a la respuesta institucional.");
+      requestAnimationFrame(() => fechaInput.current?.focus());
+      return;
+    }
     if (!usaIntentoExistente && !anulacion && faltaFecha) {
-      setError("Indica una fecha real válida, no futura. Si es anterior a la respuesta, justifica con al menos 10 caracteres."); return;
+      setError("Indica una fecha real válida y no futura.");
+      requestAnimationFrame(() => (fechaActuacionDia ? horaInput.current : fechaInput.current)?.focus());
+      return;
+    }
+    if (!usaIntentoExistente && !anulacion && faltaObservaciones) {
+      setError("Explica por qué no fue posible la entrega con al menos 10 caracteres.");
+      requestAnimationFrame(() => observacionesInput.current?.focus());
+      return;
     }
     if (!usaIntentoExistente && !anulacion && (
       archivos.length > 5 || archivos.some(a => a.size > 10 * 1024 * 1024 || !/\.pdf$/i.test(a.name)) ||
@@ -281,7 +323,7 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
         const form = new FormData();
         const clave = crypto.randomUUID();
         Object.entries({ version: "3", clave, canal, resultado, destinatario: destinatario.trim(), destino: destino.trim(),
-          fecha_actuacion: fechaActuacion, justificacion_fecha_anterior: fechaAnterior ? justificacionFecha.trim() : "",
+          fecha_actuacion: fechaActuacion, justificacion_fecha_anterior: "",
           documentos_respuesta: JSON.stringify(documentos.filter(d => seleccionados.includes(d.id))
             .map(d => ({ id: d.id, sha256: d.sha256 })).sort((a, b) => a.id - b.id)),
           observaciones: observaciones.trim() }).forEach(([k, v]) => form.append(k, v));
@@ -303,7 +345,8 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
           : "Registro de envío/entrega confirmado.");
       intento.current = null; setBloqueado(false); setModoNuevaClave(false); setAnularId(null); setMotivo("");
       setRegistrando(false);
-      setFechaActuacion(""); setJustificacionFecha(""); setObservaciones(""); setErrorArchivos(""); setConfirmacionEntrega(false);
+      setFechaActuacion(""); setFechaActuacionDia(""); setHoraActuacion("");
+      setObservaciones(""); setErrorArchivos(""); setConfirmacionEntrega(false);
       setArchivos([]); if (archivosInput.current) archivosInput.current.value = "";
       setRevision(n => n + 1);
     } catch (fallo) {
@@ -382,6 +425,43 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
     alSelectorArchivos?.(false);
     validarArchivosSeleccionados(evento.dataTransfer?.files, archivosInput.current);
   }
+  function invalidarFecha(evento) {
+    const campo = evento.currentTarget;
+    evento.preventDefault();
+    setError(campo.validity.rangeOverflow
+      ? "La fecha y hora de la actuación no puede ser futura. Selecciona una fecha y hora de Bogotá que ya hayan ocurrido."
+      : "Indica la fecha y hora real de la actuación en hora de Bogotá.");
+    requestAnimationFrame(() => campo.focus());
+  }
+  function actualizarFechaActuacion(dia, hora) {
+    setFechaActuacionDia(dia);
+    setHoraActuacion(hora);
+    setFechaActuacion(combinarFechaActuacion(dia, hora));
+    setError("");
+  }
+  function establecerFechaActuacion(valor) {
+    const partes = separarFechaActuacion(valor);
+    actualizarFechaActuacion(partes.dia, partes.hora);
+  }
+  function invalidarObservaciones(evento) {
+    if (resultado !== "intento_fallido" || !faltaObservaciones) return;
+    evento.preventDefault();
+    setError("Explica por qué no fue posible la entrega con al menos 10 caracteres.");
+    requestAnimationFrame(() => observacionesInput.current?.focus());
+  }
+  const accionRegistro = resultado === "entrega_acreditada" ? "Acreditar entrega"
+    : resultado === "intento_fallido" ? "Registrar intento fallido"
+      : canal === "presencial" ? "Registrar entrega" : "Registrar envío";
+  function abrirRegistro() {
+    const registroConfirmado = Boolean(mensaje) && !bloqueado && !modoNuevaClave;
+    if (!fechaActuacionDia || !horaActuacion) establecerFechaActuacion(ahoraBogota());
+    if (registroConfirmado) {
+      setMensaje("");
+      setResultado("enviado");
+      setConfirmacionEntrega(false);
+    }
+    setRegistrando(true); setAnularId(null); setError(""); setBloqueoConflicto(false);
+  }
   const accionesRegistro = <div className="entregas-acciones entregas-campo--ancho">
     <button className="entregas-boton" type="button" disabled={ocupado || consultandoIntento}
       onClick={bloqueado && !modoNuevaClave ? consultarHistorial : volverAlHistorial}>
@@ -390,7 +470,7 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
     <button className="entregas-boton entregas-boton--primario" type="submit" form="entrega-formulario"
       disabled={ocupado || consultandoIntento || bloqueoConflicto || validandoArchivos || cargando || Boolean(errorCarga) || Boolean(errorArchivos) ||
         ((!bloqueado || modoNuevaClave) && (!documentos || Boolean(errorDocumentos) || historial?.fecha_real_disponible !== true))}>
-      {ocupado ? "Confirmando…" : bloqueado && !modoNuevaClave ? "Reintentar registro" : modoNuevaClave ? "Crear nuevo intento" : "Confirmar envío/entrega"}
+      {ocupado ? "Confirmando…" : bloqueado && !modoNuevaClave ? "Reintentar registro" : accionRegistro}
     </button>
   </div>;
   return <section className="detalle-seccion respuesta-grupo entregas-panel" aria-label="Seguimiento de envío y entrega">
@@ -415,7 +495,7 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
         className="entregas-boton entregas-boton--primario" type="button"
         disabled={cerrado || cargando || Boolean(errorCarga) || historial.resumen === "entrega_acreditada" || historial.fecha_real_disponible !== true}
         aria-expanded={registrando} aria-controls="entrega-formulario"
-        onClick={() => { if (!fechaActuacion) setFechaActuacion(ahoraBogota()); setRegistrando(true); setAnularId(null); setError(""); setBloqueoConflicto(false); }}>
+        onClick={abrirRegistro}>
         Registrar envío/entrega
       </button>}
       {abierto && central && historial && bloqueado && !registrando && <button
@@ -490,22 +570,26 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
           </div>
         </form> : (historial.resumen !== "entrega_acreditada" || bloqueado) && registrando ? <form id="entrega-formulario"
           className="auth-form entregas-formulario entregas-formulario--grid" aria-labelledby="entrega-formulario-titulo" aria-describedby="entrega-formulario-ayuda" onSubmit={e => ejecutar(e)}>
-          <h4 id="entrega-formulario-titulo">Registrar envío/entrega</h4>
+          <h4 id="entrega-formulario-titulo">{accionRegistro}</h4>
           <p id="entrega-formulario-ayuda" className={`entregas-aviso entregas-aviso--legal entregas-campo--ancho entregas-aviso--resultado entregas-aviso--resultado-${resultado}`}>
             Registro manual: no envía correos ni determina la validez legal de una notificación.
             {" "}{resultado === "entrega_acreditada" ? "Adjunta una constancia de recepción distinta del oficio."
               : resultado === "intento_fallido" ? "Describe por qué no fue posible la entrega. No acredita recepción."
-              : "Deja constancia del envío realizado. Enviado no significa recibido."}
+              : canal === "presencial" ? "Deja constancia de la gestión presencial. No acredita recepción."
+                : "Deja constancia del envío realizado. Enviado no significa recibido."}
           </p>
+          {historial?.resumen === "enviado" && resultado === "enviado" && <p className="entregas-aviso entregas-aviso--pendiente entregas-campo--ancho">
+            Este radicado ya tiene un envío registrado. Para acreditar que el ciudadano recibió la respuesta, selecciona “Entrega acreditada” y adjunta una constancia adicional.
+          </p>}
           <section className={`entregas-preparacion entregas-campo--ancho${pendientes.length ? " entregas-preparacion--pendiente" : " entregas-preparacion--lista"}`}
             aria-labelledby="entrega-preparacion-titulo" aria-live="polite">
             <div>
-              <strong id="entrega-preparacion-titulo">{pendientes.length ? "Revisión antes de confirmar" : "Formulario listo para confirmar"}</strong>
-              <span>{pendientes.length ? `Faltan ${pendientes.length} elementos.` : "El backend realizará la validación final al registrar la actuación."}</span>
+              <strong id="entrega-preparacion-titulo">{pendientes.length ? "Requisitos para continuar" : "Todo listo para registrar"}</strong>
+              <span>{pendientes.length ? `Falta${pendientes.length === 1 ? "" : "n"} ${pendientes.length} requisito${pendientes.length === 1 ? "" : "s"}.` : "El backend realizará la validación final al registrar la actuación."}</span>
             </div>
             <ul>
               {preparacion.map(([nombre, falta]) => <li key={nombre} className={falta ? "entregas-preparacion__falta" : "entregas-preparacion__ok"}>
-                <span aria-hidden="true">{falta ? "!" : "✓"}</span>{nombre}{falta ? " pendiente" : " completo"}
+                <span aria-hidden="true">{falta ? "!" : "✓"}</span>{nombre}{falta ? " pendiente" : " listo"}
               </li>)}
             </ul>
           </section>
@@ -513,30 +597,43 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
           <div className="auth-field"><label htmlFor="entrega-canal">Canal</label>
             <select ref={canalInput} id="entrega-canal" value={canal} disabled={cerrado} onChange={e => { setDestinos(prev => ({ ...prev, [canal]: destino })); setCanal(e.target.value); setError(""); }}>
               {Object.entries(CANALES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
-          <div className="auth-field"><label htmlFor="entrega-resultado">Resultado</label>
-            <select id="entrega-resultado" value={resultado} disabled={cerrado} onChange={e => { setResultado(e.target.value); setConfirmacionEntrega(false); setError(""); }}>
-              {Object.entries(RESULTADOS).filter(([k]) => k !== "pendiente_de_envio").map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
+          <fieldset className="entregas-campo--ancho entregas-resultado" disabled={cerrado} aria-describedby="entrega-resultado-ayuda">
+            <legend>¿Qué deseas registrar?</legend>
+            <p id="entrega-resultado-ayuda" className="entregas-campo-ayuda-texto">Elige la situación que corresponde a esta actuación.</p>
+            <div className="entregas-resultado__opciones">
+              {opcionesResultado.map(opcion => <label key={opcion.valor}
+                className={`entregas-resultado__opcion${resultado === opcion.valor ? " entregas-resultado__opcion--seleccionada" : ""}`}>
+                <input type="radio" name="resultado" value={opcion.valor} checked={resultado === opcion.valor}
+                  onChange={e => { setResultado(e.target.value); setConfirmacionEntrega(false); setError(""); }} />
+                <span><strong>{opcion.titulo}</strong><small>{opcion.descripcion}</small></span>
+              </label>)}
+            </div>
+          </fieldset>
           <div className="auth-field"><label htmlFor="entrega-destinatario">Destinatario</label>
             <input id="entrega-destinatario" required maxLength={150} value={destinatario} disabled={cerrado} onChange={e => setDestinatario(e.target.value)} /></div>
-          <div className="auth-field"><label htmlFor="entrega-destino">{canal === "correo_electronico" ? "Correo de destino" : "Lugar o dirección de entrega"}</label>
+          <div className="auth-field"><label htmlFor="entrega-destino">{etiquetaDestino}</label>
             <input id="entrega-destino" type={canal === "correo_electronico" ? "email" : "text"} required maxLength={500} value={destino} disabled={cerrado} onChange={e => setDestinos(prev => ({ ...prev, [canal]: e.target.value }))} /></div>
           <h5 className="entregas-campo--ancho">2. Fecha real de la actuación</h5>
-          <div className="auth-field entregas-campo--ancho">
-            <label htmlFor="entrega-fecha">Fecha y hora de actuación (Bogotá)</label>
-            <input id="entrega-fecha" type="datetime-local" step="1" required value={fechaActuacion}
-              max={ahoraBogota()} disabled={cerrado} onChange={e => setFechaActuacion(e.target.value)} />
-            <div className="entregas-campo-ayuda">
-              <small>Indica cuándo ocurrió el envío, entrega o intento. No se permiten fechas futuras.</small>
+          <div className="entregas-campo--ancho entregas-fecha-hora">
+            <div className="auth-field">
+              <label htmlFor="entrega-fecha">Fecha de actuación (Bogotá)</label>
+              <input id="entrega-fecha" ref={fechaInput} type="date" required value={fechaActuacionDia}
+                max={hoyBogota} disabled={cerrado} aria-describedby="ayuda-entrega-fecha"
+                onInvalid={invalidarFecha} onChange={e => actualizarFechaActuacion(e.target.value, horaActuacion)} />
+            </div>
+            <div className="auth-field">
+              <label htmlFor="entrega-hora">Hora de actuación (Bogotá)</label>
+              <input id="entrega-hora" ref={horaInput} type="time" step="1" required value={horaActuacion}
+                max={horaMaxima} disabled={cerrado} aria-describedby="ayuda-entrega-fecha"
+                onInvalid={invalidarFecha} onChange={e => actualizarFechaActuacion(fechaActuacionDia, e.target.value)} />
+            </div>
+            <div className="entregas-campo-ayuda entregas-fecha-hora__ayuda">
+              <small id="ayuda-entrega-fecha">Selecciona la fecha y hora real de la actuación en hora de Bogotá (UTC-5). No se permiten fechas anteriores a la respuesta institucional ni fechas futuras.</small>
+              <small>Formato: día/mes/año, hora, minutos y segundos.</small>
               <button type="button" className="entregas-boton entregas-boton--secundario" disabled={cerrado}
-                onClick={() => setFechaActuacion(ahoraBogota())}>Usar ahora</button>
+                onClick={() => establecerFechaActuacion(ahoraBogota())}>Usar ahora</button>
             </div>
           </div>
-          {fechaAnterior && <div className="auth-field entregas-campo--ancho">
-            <label htmlFor="entrega-justificacion-fecha">Justificación de actuación anterior a la respuesta</label>
-            <textarea id="entrega-justificacion-fecha" required minLength={10} maxLength={2000}
-              value={justificacionFecha} disabled={cerrado} onChange={e => setJustificacionFecha(e.target.value)} />
-            <small>La actuación precede al registro de la respuesta. Explica la diferencia (mínimo 10 caracteres).</small>
-          </div>}
           <p className="entregas-aviso entregas-campo--ancho">Indica la fecha real de la actuación. La fecha de registro se asignará automáticamente (hora Bogotá). Reintentar una operación confirmada no la duplica ni modifica sus fechas.</p>
           <fieldset className="entregas-campo--ancho entregas-documentos" disabled={cerrado}>
             <legend>3. Documentos de la respuesta institucional</legend>
@@ -557,10 +654,16 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
               </button><small>Solo consulta la lista; no modifica los originales. Conserva selecciones de PDF sin cambios.</small></>}
             {avisoDocumentos && <p role="status">{avisoDocumentos}</p>}
           </fieldset>
-          <h5 className="entregas-campo--ancho">4. Constancia de recepción y observaciones</h5>
-          <div className={`auth-field entregas-campo--ancho${resultado === "intento_fallido" ? " entregas-campo--destacado" : ""}`}><label htmlFor="entrega-observaciones">Observaciones {resultado === "intento_fallido" ? "(obligatorias)" : "(opcionales)"}</label>
+          <h5 className="entregas-campo--ancho">4. Detalles de la actuación</h5>
+          <div className={`auth-field entregas-campo--ancho${resultado === "intento_fallido" ? " entregas-campo--destacado" : ""}`}><label htmlFor="entrega-observaciones">{etiquetaObservaciones} {resultado === "intento_fallido" ? "(obligatorias)" : "(opcionales)"}</label>
             <textarea id="entrega-observaciones" required={resultado === "intento_fallido"} minLength={resultado === "intento_fallido" ? 10 : undefined} maxLength={2000}
-              value={observaciones} disabled={cerrado} onChange={e => setObservaciones(e.target.value)} /></div>
+              ref={observacionesInput} aria-describedby="ayuda-entrega-observaciones" value={observaciones} disabled={cerrado}
+              onInvalid={invalidarObservaciones} onChange={e => { setObservaciones(e.target.value); setError(""); }} />
+            <div id="ayuda-entrega-observaciones" className="entregas-campo-ayuda">
+              <small>{ayudaObservaciones}</small>
+              {resultado === "intento_fallido" && <small role="status" aria-live="polite">{observaciones.trim().length}/10 caracteres mínimos</small>}
+            </div>
+          </div>
           <div
             className={`entregas-campo--ancho respuesta-adjuntos-selector${errorArchivos ? " respuesta-adjuntos-selector--error" : ""}${archivos.length ? " respuesta-adjuntos-selector--con-archivos" : ""}${arrastreArchivos ? " respuesta-adjuntos-selector--arrastrando" : ""}`}
             onDragEnter={evento => { evento.preventDefault(); if (!cerrado) setArrastreArchivos(true); }}
@@ -574,7 +677,7 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
                 Constancia de recepción adicional {resultado === "entrega_acreditada" ? "(obligatoria)" : "(opcional)"}
               </p>
               <p id="ayuda-entrega-archivos" className="respuesta-adjuntos-selector__ayuda">
-                Hasta 5 archivos PDF adicionales · Máximo 10 MB por archivo · Sin contraseña
+                {resultado === "entrega_acreditada" ? "Adjunta una constancia distinta del oficio de respuesta. " : "Puedes adjuntar un soporte si lo necesitas. "}Hasta 5 archivos PDF · Máximo 10 MB por archivo · Sin contraseña
               </p>
               <div className="respuesta-adjuntos-selector__acciones">
                 <button type="button" className="respuesta-adjuntos-selector__boton"

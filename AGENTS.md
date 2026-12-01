@@ -68,6 +68,11 @@ Después de modificar código:
 - Actualiza la spec relacionada y `README.md`, `TESTING.md` o la documentación
   visual cuando el cambio afecte su contenido, sin duplicar instrucciones sin
   necesidad.
+- Cada vez que el usuario apruebe un ajuste, cambio de lógica o regla de
+  negocio, actualiza también la spec correspondiente y, cuando aplique, su
+  entrada en `../backend/specs/indice.md`. La documentación debe describir
+  exactamente lo implementado y probado, sin contradicciones entre código,
+  pruebas y spec.
 - Ejecuta las pruebas pertinentes: React, legacy, `npm run lint:css`, build,
   Playwright y `git diff --check` cuando correspondan al alcance.
 - Distingue fallos funcionales de bloqueos de Vite, loopback, Edge o Playwright;

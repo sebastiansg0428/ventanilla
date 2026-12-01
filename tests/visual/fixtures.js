@@ -112,6 +112,7 @@ export async function mockApi(page, {
   pendingInternas = 0,
   pendingTraslado = false,
   groupedGlobal = false,
+  finalState = false,
   delivery = false,
 } = {}) {
   const calls = [];
@@ -275,7 +276,10 @@ export async function mockApi(page, {
       const radicadoBase = delivery && !enviados
         ? RADICADO_ENTREGA
         : (groupedGlobal && !enviados ? GLOBAL_AGRUPADO : (enviados ? RADICADO_ENVIADO : RADICADO));
-      const radicados = emptyRadicados ? [] : [radicadoBase];
+      const radicadoFinal = finalState && !groupedGlobal && !delivery && !enviados
+        ? { ...radicadoBase, estado: "Entregado" }
+        : radicadoBase;
+      const radicados = emptyRadicados ? [] : [radicadoFinal];
       return jsonResponse(route, {
         success: true,
         radicados,

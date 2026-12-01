@@ -18,6 +18,34 @@ const CONSULTA_CALLS = [
   /^GET \/api\/respuestas-internas\?/,
 ];
 
+async function assertResultadoCards(page) {
+  const grupo = page.locator(".entregas-resultado");
+  const opciones = grupo.locator(".entregas-resultado__opcion");
+  await expect(opciones).toHaveCount(3);
+  const columnas = await grupo.locator(".entregas-resultado__opciones").evaluate((element) =>
+    getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length);
+  expect(columnas).toBe(page.viewportSize().width <= 640 ? 1 : 2);
+  const metricas = await opciones.evaluateAll((elements) => elements.map((element) => {
+    const caja = element.getBoundingClientRect();
+    const textos = [...element.querySelectorAll("strong, small")];
+    return {
+      overflow: element.scrollWidth > element.clientWidth + 1,
+      textoFuera: textos.some((texto) => {
+        const textoCaja = texto.getBoundingClientRect();
+        return textoCaja.left < caja.left - 1 || textoCaja.right > caja.right + 1;
+      }),
+    };
+  }));
+  expect(metricas).toEqual([
+    { overflow: false, textoFuera: false },
+    { overflow: false, textoFuera: false },
+    { overflow: false, textoFuera: false },
+  ]);
+  await expect(opciones.nth(0)).toContainText("La respuesta fue enviada; no significa que haya sido recibida.");
+  await expect(opciones.nth(1)).toContainText("No fue posible entregar la respuesta.");
+  await expect(opciones.nth(2)).toContainText("El destinatario recibió la respuesta.");
+}
+
 test("consulta conserva tarjetas, filtros, tabla y navegación por teclado", async ({ page }) => {
   const calls = await mockApi(page, { user: ADMIN_USER });
   await page.goto("/consultar.html");
@@ -34,13 +62,34 @@ test("consulta distingue estado global, respuesta y dependencia responsable", as
   const calls = await mockApi(page, { user: ADMIN_USER, groupedGlobal: true });
   await page.goto("/consultar.html");
   const fila = page.getByRole("button", { name: /RAD-GLOBAL-VISUAL-0046/ }).first().locator("xpath=ancestor::tr");
-  await expect(fila.locator(".estado-global")).toHaveText("Respondido");
-  await expect(fila.locator(".estado-global")).toHaveClass(/estado-global/);
+  const estado = fila.locator(".estado-global");
+  await expect(estado).toHaveText("Respondido");
+  await expect(estado).toHaveClass(/estado-global/);
+  await expect(estado).toHaveAttribute("aria-label", "Estado global de RAD-GLOBAL-VISUAL-0046");
+  await expect(estado).toHaveCSS("background-color", "rgb(241, 245, 249)");
+  await expect(estado).toHaveCSS("border-color", "rgb(203, 213, 225)");
+  await expect(estado).toHaveCSS("border-radius", "8px");
+  await expect(estado).toHaveCSS("color", "rgb(51, 65, 85)");
   await expect(fila.locator(".semaforo--verde")).toContainText("Completado");
   await fila.getByText(/Ver seguimiento de 3 dependencias/).click();
   const seguimiento = fila.locator(".seguimiento-global");
   await expect(seguimiento.locator(".seguimiento-estado--respondido")).toHaveText("Respondido");
   await expect(seguimiento.locator(".seguimiento-global__responsable-badge")).toHaveText("Responsable");
+  await assertNoHorizontalOverflow(page);
+  assertAllowedCalls(calls, CONSULTA_CALLS);
+});
+
+test("consulta presenta el estado final con la misma etiqueta gris", async ({ page }) => {
+  const calls = await mockApi(page, { user: ADMIN_USER, finalState: true });
+  await page.goto("/consultar.html");
+  const fila = page.getByRole("button", { name: /RAD-20261124-0001/ }).first().locator("xpath=ancestor::tr");
+  const estado = fila.locator(".estado-final");
+  await expect(estado).toHaveText("Entregado");
+  await expect(estado).toHaveAttribute("aria-label", "Estado de RAD-20261124-0001: Entregado");
+  await expect(estado).toHaveCSS("background-color", "rgb(241, 245, 249)");
+  await expect(estado).toHaveCSS("border-color", "rgb(203, 213, 225)");
+  await expect(estado).toHaveCSS("border-radius", "8px");
+  await expect(estado).toHaveCSS("color", "rgb(51, 65, 85)");
   await assertNoHorizontalOverflow(page);
   assertAllowedCalls(calls, CONSULTA_CALLS);
 });
@@ -59,6 +108,28 @@ test("entrega muestra el selector visual de constancia adicional", async ({ page
   await expect(selector.locator(".respuesta-adjuntos-selector__titulo")).toContainText("Constancia de recepción adicional");
   await expect(selector.getByRole("button", { name: "Seleccionar archivos PDF" })).toBeVisible();
   await expect(selector).toContainText("o arrástralos aquí");
+  await expect(page.getByRole("radio", { name: /Envío registrado/ })).toBeVisible();
+  await expect(page.getByRole("radio", { name: /Intento fallido/ })).toBeVisible();
+  await expect(page.getByRole("radio", { name: /Entrega acreditada/ })).toBeVisible();
+  await assertResultadoCards(page);
+  await expect(page.getByRole("button", { name: "Registrar envío" })).toBeVisible();
+  await page.getByRole("radio", { name: /Envío registrado/ }).check();
+  await expect(page.getByRole("button", { name: "Registrar envío" })).toBeVisible();
+  await page.getByLabel("Canal").selectOption("presencial");
+  await expect(page.getByLabel("Lugar de entrega")).toBeVisible();
+  await expect(page.getByRole("radio", { name: /Entrega registrada/ })).toBeVisible();
+  await expect(page.getByText("Se registró la gestión presencial; esto no acredita que el ciudadano recibió la respuesta.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Registrar entrega" })).toBeVisible();
+  await page.getByRole("radio", { name: /Intento fallido/ }).check();
+  await expect(page.getByLabel("Motivo del intento fallido (obligatorias)")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Registrar intento fallido" })).toBeVisible();
+  await expect(page.getByText("0/10 caracteres mínimos")).toBeVisible();
+  await page.getByLabel("Canal").selectOption("correo_electronico");
+  await expect(page.getByLabel("Correo de destino")).toBeVisible();
+  await expect(page.getByRole("radio", { name: /Envío registrado/ })).toBeVisible();
+  await page.getByRole("radio", { name: /Entrega acreditada/ }).check();
+  await expect(page.getByRole("button", { name: "Acreditar entrega" })).toBeVisible();
+  await expect(page.getByText(/Constancia de recepción adjunta pendiente/)).toBeVisible();
   await assertWithinViewport(page, selector);
   await assertNoHorizontalOverflow(page);
   assertAllowedCalls(calls, [

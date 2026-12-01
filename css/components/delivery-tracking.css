@@ -320,6 +320,89 @@
   color: #92400e;
 }
 
+.respuesta-dialog .entregas-resultado {
+  display: grid;
+  gap: 0.55rem;
+  min-width: 0;
+  padding: 0.85rem;
+  border: 1px solid #bfdbfe;
+  border-radius: 0.55rem;
+  background: #f8fbff;
+}
+
+.respuesta-dialog .entregas-resultado legend {
+  padding: 0 0.25rem;
+  color: #172b46;
+  font-weight: 700;
+}
+
+.respuesta-dialog .entregas-campo-ayuda-texto {
+  margin: 0;
+  color: #475569;
+  font-size: 0.82rem;
+}
+
+.respuesta-dialog .entregas-resultado__opciones {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.respuesta-dialog .entregas-resultado__opcion {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  min-width: 0;
+  padding: 0.7rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: #172b46;
+  cursor: pointer;
+}
+
+.respuesta-dialog .entregas-resultado__opcion:hover,
+.respuesta-dialog .entregas-resultado__opcion:focus-within {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgb(37 99 235 / 12%);
+}
+
+.respuesta-dialog .entregas-resultado__opcion--seleccionada {
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+
+.respuesta-dialog .entregas-resultado__opcion input {
+  width: 1.15rem;
+  min-width: 1.15rem;
+  min-height: 1.15rem;
+  flex: 0 0 1.15rem;
+  margin-top: 0.15rem;
+}
+
+.respuesta-dialog .entregas-resultado__opcion span {
+  flex: 1 1 auto;
+  display: grid;
+  max-width: 100%;
+  gap: 0.25rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.respuesta-dialog .entregas-resultado__opcion strong,
+.respuesta-dialog .entregas-resultado__opcion small {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.respuesta-dialog .entregas-resultado__opcion small {
+  color: #475569;
+  font-size: 0.76rem;
+  line-height: 1.35;
+}
+
 .respuesta-dialog .entregas-campo-ayuda {
   display: flex;
   flex-wrap: wrap;
@@ -424,6 +507,20 @@
   scroll-margin-top: 1rem;
 }
 
+.respuesta-dialog .entregas-fecha-hora {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+
+.respuesta-dialog .entregas-fecha-hora .auth-field {
+  min-width: 0;
+}
+
+.respuesta-dialog .entregas-fecha-hora__ayuda {
+  grid-column: 1 / -1;
+}
+
 .respuesta-dialog .entregas-documentos {
   display: grid;
   gap: 0.65rem;
@@ -478,11 +575,23 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .respuesta-dialog .entregas-fecha-hora {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .respuesta-dialog .entregas-fecha-hora__ayuda {
+    grid-column: auto;
+  }
+
   .respuesta-dialog .entregas-acciones > button {
     flex: 1 1 12rem;
   }
 
   .respuesta-dialog .entregas-preparacion ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .respuesta-dialog .entregas-resultado__opciones {
     grid-template-columns: minmax(0, 1fr);
   }
 }
