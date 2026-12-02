@@ -35,3 +35,17 @@ it("conserva localhost:3000 cuando VITE_API_URL no está definida", async () => 
   const url = await solicitarConBaseConfigurada(undefined);
   expect(url.toString()).toBe("http://localhost:3000/api/auth/me");
 });
+
+it("detecta el API local para localhost y 127.0.0.1", async () => {
+  const { resolverBaseApi } = await import("../../src/servicios/api.js");
+  expect(resolverBaseApi(undefined, "localhost")).toBe("http://localhost:3000");
+  expect(resolverBaseApi(undefined, "127.0.0.1")).toBe("http://localhost:3000");
+});
+
+it("detecta el API HTTPS del Dev Tunnel", async () => {
+  const { resolverBaseApi } = await import("../../src/servicios/api.js");
+  expect(resolverBaseApi(undefined, "6fldsq9w-5173.use2.devtunnels.ms"))
+    .toBe("https://6fldsq9w-3000.use2.devtunnels.ms");
+  expect(resolverBaseApi(undefined, "otro-5173.use2.devtunnels.ms"))
+    .toBe("https://otro-3000.use2.devtunnels.ms");
+});

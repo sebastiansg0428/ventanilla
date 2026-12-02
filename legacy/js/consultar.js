@@ -141,16 +141,40 @@ document.addEventListener("DOMContentLoaded", async () => {
         return `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(fecha.getDate()).padStart(2, '0')}`;
     }
 
-    function fechaRegistroLocal(valor) {
+    function parsearFechaBogota(valor) {
         if (!valor) return null;
         const texto = String(valor).trim();
-        // Las fechas SQL sin zona horaria representan la fecha local del registro.
-        const fecha = new Date(/^\d{4}-\d{2}-\d{2}$/.test(texto) ? `${texto}T00:00:00` : texto.replace(' ', 'T'));
-        if (Number.isNaN(fecha.getTime())) {
-            console.warn('Fecha de creación no válida para el filtro de hoy:', valor);
+        const partes = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:?\d{2})?)?$/i.exec(texto);
+        if (!partes) return null;
+        const [, ano, mes, dia, hora = '00', minuto = '00', segundo = '00', zona = '-05:00'] = partes;
+        const civil = `${ano}-${mes}-${dia}T${hora}:${minuto}:${segundo}`;
+        const valida = new Date(`${civil}Z`);
+        if (Number.isNaN(valida.getTime()) || valida.toISOString().slice(0, 19) !== civil) return null;
+        const offset = zona.toUpperCase() === 'Z' ? 'Z' : zona.replace(/([+-]\d{2})(\d{2})$/, '$1:$2');
+        const fecha = new Date(`${civil}${offset}`);
+        return Number.isNaN(fecha.getTime()) ? null : fecha;
+    }
+
+    function fechaRegistroLocal(valor) {
+        const fecha = parsearFechaBogota(valor);
+        if (!fecha) {
+            if (valor) console.warn('Fecha de creación no válida para el filtro de hoy:', valor);
             return null;
         }
-        return fechaLocal(fecha);
+        const partes = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit'
+        }).formatToParts(fecha);
+        const campos = Object.fromEntries(partes.map(({ type, value }) => [type, value]));
+        return `${campos.year}-${campos.month}-${campos.day}`;
+    }
+
+    function formatearFechaBogota(valor) {
+        if (!valor) return 'Fecha no disponible';
+        const fecha = parsearFechaBogota(valor);
+        if (!fecha) return 'Fecha no válida';
+        return new Intl.DateTimeFormat('es-CO', {
+            timeZone: 'America/Bogota', dateStyle: 'medium', timeStyle: 'medium'
+        }).format(fecha);
     }
 
     // --- LÓGICA DEL MODAL DE DETALLE ---
@@ -311,7 +335,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         };
 
         tablaBody.innerHTML = datos.map(item => {
-            const fechaFormateada = new Date(item.fecha_creacion).toLocaleString();
+            const fechaFormateada = formatearFechaBogota(item.fecha_creacion);
             const estadoActual = item.estado || 'Recibido';
             const sinRespuesta = item.requiere_respuesta === 0 || item.requiere_respuesta === false;
             const final = ['Respondido', 'Enterado'].includes(estadoActual);
@@ -463,9 +487,11 @@ document.addEventListener("DOMContentLoaded", async () => {
             const item = listaRadicados.find(r => r.numero_radicado === btnComprobante.getAttribute('data-radicado'));
             try {
                 if (!item) throw new Error('No se encontró el radicado para generar el comprobante.');
-                const fecha = new Date(String(item.fecha_creacion || '').replace(' ', 'T'));
-                if (Number.isNaN(fecha.getTime())) throw new Error('El radicado no tiene una fecha de recepción válida.');
-                const doc = await crearComprobantePDF({ ...item, fecha_hora: fecha.toLocaleString() });
+                const fechaFormateada = formatearFechaBogota(item.fecha_creacion);
+                if (fechaFormateada === 'Fecha no válida' || fechaFormateada === 'Fecha no disponible') {
+                    throw new Error('El radicado no tiene una fecha de recepción válida.');
+                }
+                const doc = await crearComprobantePDF({ ...item, fecha_hora: fechaFormateada });
                 if (solicitud !== solicitudComprobante) return;
                 if (urlComprobante) URL.revokeObjectURL(urlComprobante);
                 urlComprobante = URL.createObjectURL(doc.output('blob'));
@@ -495,7 +521,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
                 // 1. Rellenar los campos con la información del radicado
                 document.getElementById('modal-num-radicado').textContent = item.numero_radicado;
-                document.getElementById('modal-fecha').textContent = new Date(item.fecha_creacion).toLocaleString();
+                document.getElementById('modal-fecha').textContent = formatearFechaBogota(item.fecha_creacion);
                 document.getElementById('modal-estado').textContent = item.estado || 'Recibido';
 
                 document.getElementById('modal-remitente').textContent = item.remitente_nombre || 'No registrado';

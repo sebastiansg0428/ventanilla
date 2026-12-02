@@ -19,6 +19,7 @@ import {
   obtenerFechaBogota,
   obtenerDiaRadicacion,
   formatearFechaRadicacion,
+  formatearFechaHoraLocalBogota,
 } from "../servicios/fechas";
 
 const ESTADOS_POSIBLES = ["Recibido", "En trámite", "Pendiente"];
@@ -64,10 +65,6 @@ const esCierreInformativo = (evento, radicado) =>
   evento.event_type === "estado_cambiado" &&
   normalizarTexto(evento.valor_nuevo) === "enterado" &&
   !requiereRespuesta(radicado);
-const convertirFechaLocal = (valor) => {
-  const fecha = new Date(String(valor || "").replace(" ", "T"));
-  return Number.isNaN(fecha.getTime()) ? null : fecha;
-};
 const obtenerTipoComunicacion = (radicado) => {
   const valor = normalizarTexto(
     radicado.tipo_comunicacion || radicado.tipo_documento,
@@ -1938,7 +1935,7 @@ function VistaConsultaRadicados({ usuario }) {
                         <CeldaAdaptable etiqueta="Acciones">
                           {usuario.rol === "funcionario" &&
                             !radicado.destino_todas_dependencias &&
-                            radicado.dependencia_destino_id &&
+                            Number(radicado.dependencia_destino_id) > 0 &&
                             !esFinal(radicado) && (
                               <button
                                 type="button"
@@ -2285,17 +2282,17 @@ function VistaConsultaRadicados({ usuario }) {
                 </CampoDetalle>
                 <CampoDetalle
                   etiqueta={
-                    radicadoSeleccionado.destino_todas_dependencias
+                    esGlobal(radicadoSeleccionado)
                       ? "Destino compartido"
                       : "Dependencia responsable actual"
                   }
                   valor={
-                    radicadoSeleccionado.destino_todas_dependencias
+                    esGlobal(radicadoSeleccionado)
                       ? "Todas las dependencias asignadas"
                       : radicadoSeleccionado.dependencia_destino
                   }
                 />
-                {radicadoSeleccionado.destino_todas_dependencias && (
+                {esGlobal(radicadoSeleccionado) && (
                   <CampoDetalle
                     etiqueta="Seguimiento mostrado"
                     valor={
@@ -2332,9 +2329,9 @@ function VistaConsultaRadicados({ usuario }) {
                 {radicadoSeleccionado.fecha_enterado && (
                   <CampoDetalle
                     etiqueta="Fecha de enterado"
-                    valor={convertirFechaLocal(
+                    valor={formatearFechaHoraLocalBogota(
                       radicadoSeleccionado.fecha_enterado,
-                    )?.toLocaleString("es-CO")}
+                    )}
                   />
                 )}
               </section>
@@ -2879,9 +2876,9 @@ function VistaConsultaRadicados({ usuario }) {
                       />
                       <CampoDetalle
                         etiqueta="Fecha de registro de respuesta"
-                        valor={convertirFechaLocal(
+                        valor={formatearFechaHoraLocalBogota(
                           respuestaConsultada.fecha_envio,
-                        )?.toLocaleString("es-CO")}
+                        )}
                       />
                       <CampoDetalle etiqueta="Plantilla">
                         <span className="detalle-badge detalle-badge--plantilla">

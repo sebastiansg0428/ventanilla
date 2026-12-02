@@ -71,10 +71,28 @@ los permisos ni los endpoints del backend.
 3. Ejecuta `npm run dev` aquí y abre la dirección que muestre Vite, normalmente `http://localhost:5173`.
 
 La URL del backend se puede configurar con `VITE_API_URL`. Si no se define,
-el frontend usa `http://localhost:3000` para conservar el desarrollo local.
-Consulta `.env.example` para la configuración mínima.
+el frontend usa automáticamente `http://localhost:3000` para `localhost` o
+`127.0.0.1`, y `https://6fldsq9w-3000.use2.devtunnels.ms` cuando se abre desde
+`https://6fldsq9w-5173.use2.devtunnels.ms`. Consulta `.env.example` para la
+configuración opcional.
 
 Para generar la versión de publicación ejecuta `npm run build`; para verla localmente usa `npm run preview`.
+
+Para compartir el avance mediante Dev Tunnel:
+
+```powershell
+npm run build
+npm run preview -- --host --port 5173
+```
+
+Si defines `VITE_API_URL`, hazlo antes del build porque Vite la incorpora durante
+la compilación:
+
+```powershell
+$env:VITE_API_URL = 'https://6fldsq9w-3000.use2.devtunnels.ms'
+npm run build
+npm run preview -- --host --port 5173
+```
 
 ## Organización del código
 

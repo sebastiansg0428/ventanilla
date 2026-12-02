@@ -1,5 +1,23 @@
-const URL_BASE_API = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+const API_LOCAL = 'http://localhost:3000';
+const API_TUNNEL = 'https://6fldsq9w-3000.use2.devtunnels.ms';
+const HOST_FRONTEND_TUNNEL = '6fldsq9w-5173.use2.devtunnels.ms';
 const CLAVE_SESION = 'ventanilla.sesion';
+
+export function resolverBaseApi(apiConfigurada = import.meta.env.VITE_API_URL,
+  hostname = globalThis.location?.hostname) {
+  const configurada = typeof apiConfigurada === 'string' ? apiConfigurada.trim() : '';
+  if (configurada) return configurada.replace(/\/+$/, '');
+  if (hostname === 'localhost' || hostname === '127.0.0.1') return API_LOCAL;
+  if (hostname === HOST_FRONTEND_TUNNEL ||
+      /^[^.]+-5173\.use2\.devtunnels\.ms$/.test(hostname || '')) {
+    return hostname === HOST_FRONTEND_TUNNEL
+      ? API_TUNNEL
+      : `https://${hostname.replace(/-5173(?=\.use2\.devtunnels\.ms$)/, '-3000')}`;
+  }
+  return API_LOCAL;
+}
+
+const URL_BASE_API = resolverBaseApi();
 
 export function obtenerSesion() {
   try {

@@ -542,7 +542,9 @@ test('table generates a receipt using stored reception data, independently of th
     });
     assert.equal(app.receipts.length, 1);
     assert.equal(app.receipts[0].numero_radicado, 'A');
-    assert.equal(app.receipts[0].fecha_hora, new Date('2026-10-06T09:00:00').toLocaleString());
+    assert.equal(app.receipts[0].fecha_hora, new Intl.DateTimeFormat('es-CO', {
+        timeZone: 'America/Bogota', dateStyle: 'medium', timeStyle: 'medium'
+    }).format(new Date('2026-10-06T14:00:00Z')));
     assert.equal(app.requests.length, 2);
     assert.doesNotMatch(app.get('tabla-radicados').innerHTML, /href="http:\/\/localhost:3000\/uploads/);
     assert.equal(app.get('visor-comprobante').open, true);

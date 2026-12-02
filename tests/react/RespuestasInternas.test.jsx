@@ -201,6 +201,20 @@ describe("respuestas internas digitales", () => {
     }));
   });
 
+  it("muestra los canales físicos y digitales sin cambiar sus valores de origen", async () => {
+    const radicadoFisico = { ...radicadoEnviado, numero_radicado: "RAD-INTERNO-FISICO", tipo_recepcion: "Fisico" };
+    const radicadoDigital = { ...radicadoEnviado, numero_radicado: "RAD-INTERNO-DIGITAL", tipo_recepcion: "Digital" };
+    solicitarApi.mockImplementation(ruta => ruta.startsWith("/api/radicados?")
+      ? json({ radicados: [radicadoFisico, radicadoDigital], pagina: 1, paginas: 1, total: 2 })
+      : json({ recepcion, documentos: [] }));
+    render(<RespuestasInternas usuario={usuario} directa />);
+    await abrirBandeja();
+    const tarjetaFisica = screen.getByRole("heading", { name: "RAD-INTERNO-FISICO" }).closest("li");
+    const tarjetaDigital = screen.getByRole("heading", { name: "RAD-INTERNO-DIGITAL" }).closest("li");
+    expect(within(tarjetaFisica).getByText("física")).toBeTruthy();
+    expect(within(tarjetaDigital).getByText("digital")).toBeTruthy();
+  });
+
   it("muestra carga y permite resolver una bandeja enviada vacía", async () => {
     const pendiente = diferida();
     solicitarApi.mockImplementation(ruta => ruta.startsWith("/api/radicados?")
@@ -271,6 +285,21 @@ describe("respuestas internas digitales", () => {
 });
 
 describe("trazabilidad de comunicaciones internas", () => {
+  it("muestra recepción física para el valor persistido Fisico", async () => {
+    const recepcionFisica = { ...recepcion, tipo_recepcion: "Fisico" };
+    solicitarApi.mockResolvedValue(json({ recepcion: recepcionFisica }));
+    render(<TrazabilidadInterna
+      radicado={{ ...recepcionFisica, dependencia_remitente_id: 7 }}
+      usuario={{ id: 2, rol: "ventanilla" }}
+    />);
+    expect(screen.getByRole("heading", { name: "Recepción física interna" })).toBeTruthy();
+    const boton = screen.getByRole("button", { name: "Ver recepción física" });
+    fireEvent.click(boton);
+    expect(await screen.findByRole("list", { name: "Hitos de recepción física interna" })).toBeTruthy();
+    expect(screen.getByText("Entrega registrada por Ventanilla para la dependencia de origen.")).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Hitos de recepción digital interna" })).toBeNull();
+  });
+
   for (const rol of ["ventanilla", "administrador", "funcionario"]) {
     it(`no registra apertura para ${rol} ajeno al origen`, async () => {
       solicitarApi.mockResolvedValue(json({ recepcion }));

@@ -25,7 +25,8 @@ function nombreOrigen(recepcion) {
     ? recepcion.dependencia_remitente.trim() : "Dependencia de origen no registrada";
 }
 function canalRecepcion(valor) {
-  return String(valor || "").trim().toLowerCase() === "fisica" ? "física" : "digital";
+  const normalizado = String(valor ?? "").trim().toLowerCase();
+  return ["fisico", "fisica"].includes(normalizado) ? "física" : "digital";
 }
 function EstadoRecepcion({ recepcion }) {
   const abierta = Boolean(recepcion.primera_apertura_utc);

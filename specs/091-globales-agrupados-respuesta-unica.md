@@ -1,7 +1,7 @@
 ---
 id: FEAT-GLOBALES-AGRUPADOS
 title: Globales agrupados y respuesta única
-status: implementing
+status: completed
 risk: high
 related:
   - ../backend/specs/032-entrega-final-externos.md
@@ -56,5 +56,20 @@ y escritorio sin desbordamiento horizontal no intencional.
 - CSS: `npm run lint:css`.
 - Visual: `npm run test:visual`.
 
-La spec permanece en `implementing` hasta completar la ejecución de todas las
-pruebas y la revisión humana de los cuatro tamaños móviles y escritorio.
+# Evidencia de cierre
+
+- React: 166 pruebas aprobadas.
+- Build y lint CSS aprobados.
+- Pruebas visuales: 40 pruebas aprobadas en 320, 375, 440 y 1280 px.
+- Limpieza visual aprobada; no quedaron procesos ni sockets propios.
+- Revisión manual aprobada por el usuario: globales agrupados, expansión de
+  dependencias, responsable, estados individuales, permisos, apertura y fallo
+  del PDF, auditoría sin duplicados, globales informativos, teclado, foco,
+  escritorio y móvil.
+- El estado global se verificó separado de los estados individuales: la fila
+  agrupada conserva su estado general y cada dependencia conserva `Recibido`,
+  `Enterado`, `Respondido` o `Entregado` según corresponda.
+
+La spec queda en `completed`. No existe una entrada FEAT-091 en
+`backend/specs/indice.md`; por tanto, no se agrega una fila duplicada al índice
+backend.

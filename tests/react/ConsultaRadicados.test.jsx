@@ -913,6 +913,28 @@ describe("consulta de radicados React", () => {
     expect(alertar).not.toHaveBeenCalled();
   });
 
+  it("no imprime la bandera numérica 0 en el resumen de un radicado no global", async () => {
+    registrosSimulados[0].destino_todas_dependencias = 0;
+    const base = solicitarApi.getMockImplementation();
+    solicitarApi.mockImplementation(async (ruta, opciones) => {
+      if (ruta.endsWith("/documentos")) return respuestaJson({ documentos: [] });
+      return base(ruta, opciones);
+    });
+    await abrirConsulta();
+    prepararDialogos();
+    fireEvent.click(screen.getByRole("button", { name: "RAD-001" }));
+    const modal = document.querySelector("#modal-detalle");
+    await within(modal).findByText("Este radicado no tiene documentos adjuntos.");
+    const resumen = within(modal).getByRole("region", { name: "Resumen del radicado" });
+    const textosSueltos = Array.from(resumen.childNodes)
+      .filter((nodo) => nodo.nodeType === Node.TEXT_NODE)
+      .map((nodo) => nodo.textContent.trim())
+      .filter(Boolean);
+    expect(textosSueltos).not.toContain("0");
+    expect(within(resumen).getByText("Dependencia responsable actual")).toBeTruthy();
+    expect(within(resumen).queryByText("Destino compartido")).toBeNull();
+  });
+
   it("conserva columnas y acciones únicas en las tarjetas de radicados", async () => {
     await abrirConsulta();
     const tabla = screen.getByRole("table", { name: "Radicados" });
