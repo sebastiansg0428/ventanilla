@@ -70,6 +70,6 @@ y escritorio sin desbordamiento horizontal no intencional.
   agrupada conserva su estado general y cada dependencia conserva `Recibido`,
   `Enterado`, `Respondido` o `Entregado` según corresponda.
 
-La spec queda en `completed`. No existe una entrada FEAT-091 en
-`backend/specs/indice.md`; por tanto, no se agrega una fila duplicada al índice
-backend.
+La spec queda en `completed` y se registra en `ventanilla/specs/indice.md` con
+el ID oficial `FEAT-GLOBALES-AGRUPADOS`. El número `091` pertenece al nombre
+secuencial del archivo; no se agrega una fila duplicada al índice backend.

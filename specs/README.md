@@ -3,6 +3,10 @@
 Esta carpeta contiene las specs cuyo alcance principal es el frontend React/Vite:
 interfaz, componentes, CSS, vistas, interacción, accesibilidad y estados de UI.
 
+El catálogo de esta carpeta está en `indice.md`. El catálogo de specs backend y
+compartidas está en `../backend/specs/indice.md`; no se agregan entradas
+duplicadas entre ambos índices.
+
 ## Ubicación
 
 - Crea aquí las specs frontend-only.
