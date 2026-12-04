@@ -5,6 +5,11 @@
 }
 
 .portal-ciudadano-cabecera { margin-bottom: 1.5rem; }
+.portal-ciudadano-identidad { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .9rem 1rem; border: 1px solid #cbdcf5; border-radius: .8rem; background: #fff; box-shadow: 0 5px 16px rgb(22 61 117 / 6%); margin-bottom: 1.5rem; }
+.portal-ciudadano-institucion, .portal-ciudadano-servicio { margin: 0; }
+.portal-ciudadano-institucion { color: #08285e; font-size: 1rem; font-weight: 800; letter-spacing: .02em; }
+.portal-ciudadano-servicio { color: #526b8e; font-size: .9rem; margin-top: .2rem; }
+.portal-ciudadano-insignia { border: 1px solid #b7d9c5; border-radius: 999px; color: #096b3c; background: #f0fff5; font-size: .82rem; font-weight: 700; padding: .4rem .7rem; white-space: nowrap; }
 .portal-ciudadano-antetitulo { color: #1555d1; font-size: .78rem; font-weight: 700; letter-spacing: .08em; margin: 0 0 .5rem; }
 .portal-ciudadano h1, .portal-ciudadano h2, .portal-ciudadano h3 { color: #08285e; }
 .portal-ciudadano h1 { margin: 0; font-size: clamp(2rem, 4vw, 3rem); }
@@ -12,6 +17,7 @@
 .portal-ciudadano-resultado { scroll-margin-top: 1.25rem; }
 .portal-ciudadano-form { display: grid; gap: .55rem; max-width: 34rem; }
 .portal-ciudadano-form input { min-height: 2.8rem; border: 1px solid #b7cbe8; border-radius: .55rem; padding: .6rem .75rem; font: inherit; color: #173b72; }
+.portal-ciudadano-form input:focus-visible { outline: 3px solid #f4c542; outline-offset: 2px; border-color: #1555d1; }
 .portal-ciudadano-form button { justify-self: start; margin-top: .5rem; }
 .portal-ciudadano .entregas-boton {
   min-height: 2.75rem;
@@ -56,12 +62,18 @@
 .portal-ciudadano-acuse-ayuda { color: #526b8e; font-size: .9rem; margin: .75rem 0 0; }
 .portal-ciudadano-acciones { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; margin-top: 1.25rem; }
 .portal-ciudadano-acciones .entregas-boton { width: 100%; }
+.portal-ciudadano-pie { width: min(100% - 2rem, 62rem); margin: 2rem auto 1.5rem; padding: 1.25rem 0; border-top: 1px solid #cbdcf5; color: #526b8e; font-size: .88rem; text-align: center; }
+.portal-ciudadano-pie p { margin: .25rem 0; }
+.portal-ciudadano-pie strong { color: #08285e; }
 
 @media (max-width: 600px) {
   .portal-ciudadano { width: min(100% - 1rem, 62rem); margin: 1.25rem auto; }
+  .portal-ciudadano-identidad { align-items: stretch; flex-direction: column; }
+  .portal-ciudadano-insignia { align-self: start; }
   .portal-ciudadano-resultado-cabecera, .portal-ciudadano-documentos li { flex-direction: column; align-items: stretch; }
   .portal-ciudadano-estado { align-self: start; }
   .portal-ciudadano-documentos li .entregas-boton { width: 100%; }
   .portal-ciudadano-form button, .portal-ciudadano-acciones { width: 100%; }
   .portal-ciudadano-acciones { grid-template-columns: 1fr; }
+  .portal-ciudadano-pie { width: min(100% - 1rem, 62rem); margin-top: 1.25rem; }
 }

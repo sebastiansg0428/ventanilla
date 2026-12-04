@@ -30,8 +30,18 @@ function fechaEntregaUtc(valor) {
     : `${texto.replace(" ", "T")}Z`;
 }
 
+const FORMATO_RADICADO = /^RAD-[0-9]{8}-[0-9]{4}$/;
+
+function normalizarRadicado(valor) {
+  return String(valor ?? "")
+    .replace(/\s+/g, "")
+    .replace(/[^a-zA-Z0-9-]/g, "")
+    .toUpperCase()
+    .slice(0, 17);
+}
+
 export function PortalCiudadano() {
-  const numeroInicial = useMemo(() => new URLSearchParams(window.location.search).get("radicado") || "", []);
+  const numeroInicial = useMemo(() => normalizarRadicado(new URLSearchParams(window.location.search).get("radicado") || ""), []);
   const [numero, setNumero] = useState(numeroInicial);
   const [pin, setPin] = useState("");
   const [token, setToken] = useState("");
@@ -48,6 +58,8 @@ export function PortalCiudadano() {
   const resultadoRef = useRef(null);
   const resultadoTituloRef = useRef(null);
   const revelarResultado = useRef(false);
+  const radicadoInput = useRef(null);
+  const pinInput = useRef(null);
 
   useEffect(() => {
     if (!estado || !revelarResultado.current) return undefined;
@@ -79,16 +91,29 @@ export function PortalCiudadano() {
 
   async function consultar(evento) {
     evento.preventDefault();
-    setCargando(true);
+    const numeroNormalizado = normalizarRadicado(numero);
+    const pinNormalizado = pin.trim();
+    limpiarPortal();
     setError("");
     setMensaje("");
-    limpiarPortal();
+    if (!FORMATO_RADICADO.test(numeroNormalizado)) {
+      setError("Ingresa un número de radicado válido con el formato RAD-YYYYMMDD-NNNN (17 caracteres).");
+      radicadoInput.current?.focus();
+      return;
+    }
+    if (!/^\d{8}$/.test(pinNormalizado)) {
+      setError("Ingresa un PIN de consulta válido de 8 dígitos.");
+      pinInput.current?.focus();
+      return;
+    }
+    setNumero(numeroNormalizado);
+    setCargando(true);
     try {
       const respuesta = await solicitarApi("/api/public/portal/acceso", {
         method: "POST",
         requiereSesion: false,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ numero_radicado: numero.trim(), pin: pin.trim() }),
+        body: JSON.stringify({ numero_radicado: numeroNormalizado, pin: pinNormalizado }),
       });
       const datos = await respuesta.json();
       if (datos.success !== true || !datos.token || !datos.estado) throw new Error("El servidor no devolvió un estado público válido.");
@@ -211,8 +236,16 @@ export function PortalCiudadano() {
   const documentos = estado?.documentos || [];
   const fechaRecepcion = estado?.hitos?.find(hito => hito.codigo === "radicado_recibido")?.fecha;
 
-  return <main className="portal-ciudadano pagina-contenido">
+  return <>
+    <main className="portal-ciudadano pagina-contenido">
     <header className="portal-ciudadano-cabecera">
+      <div className="portal-ciudadano-identidad">
+        <div>
+          <p className="portal-ciudadano-institucion">Alcaldía Municipal</p>
+          <p className="portal-ciudadano-servicio">Ventanilla Única de Atención Ciudadana</p>
+        </div>
+        <span className="portal-ciudadano-insignia">Consulta segura</span>
+      </div>
       <p className="portal-ciudadano-antetitulo">GESTIÓN DOCUMENTAL · VENTANILLA ÚNICA</p>
       <h1>Consulta ciudadana</h1>
       <p>Consulta los hitos públicos de tu radicado y descarga la respuesta cuando esté disponible.</p>
@@ -220,11 +253,11 @@ export function PortalCiudadano() {
     <section className="portal-ciudadano-acceso" aria-labelledby="portal-acceso-titulo">
       <h2 id="portal-acceso-titulo">Ingresa tus datos de consulta</h2>
       <p>Usa el número del radicado y el PIN que aparecen en tu comprobante. La sesión pública dura 15 minutos y no muestra notas internas.</p>
-      <form onSubmit={consultar} className="portal-ciudadano-form">
+      <form onSubmit={consultar} className="portal-ciudadano-form" noValidate>
         <label htmlFor="portal-radicado">Número de radicado</label>
-        <input id="portal-radicado" value={numero} onChange={evento => setNumero(evento.target.value)} required placeholder="RAD-20261203-0001" />
+        <input ref={radicadoInput} id="portal-radicado" value={numero} onChange={evento => setNumero(normalizarRadicado(evento.target.value))} required pattern="RAD-[0-9]{8}-[0-9]{4}" autoCapitalize="characters" spellCheck="false" placeholder="RAD-20261203-0001" />
         <label htmlFor="portal-pin">PIN de consulta</label>
-        <input id="portal-pin" value={pin} onChange={evento => setPin(evento.target.value.replace(/\D/g, "").slice(0, 8))} inputMode="numeric" maxLength={8} pattern="[0-9]{8}" required placeholder="8 dígitos" />
+        <input ref={pinInput} id="portal-pin" value={pin} onChange={evento => setPin(evento.target.value.replace(/\D/g, "").slice(0, 8))} inputMode="numeric" maxLength={8} pattern="[0-9]{8}" required placeholder="8 dígitos" />
         <button className="entregas-boton entregas-boton--primario" type="submit" disabled={cargando}>{cargando ? "Consultando…" : "Consultar estado"}</button>
       </form>
       {error && <div className="portal-ciudadano-error" role="alert">{error}</div>}
@@ -266,5 +299,10 @@ export function PortalCiudadano() {
         <button type="button" className="entregas-boton entregas-boton--secundario" onClick={limpiarPortal}>Consultar otro radicado</button>
       </div>
     </section>}
-  </main>;
+    </main>
+    <footer className="portal-ciudadano-pie">
+      <p><strong>Ventanilla Única de Atención Ciudadana</strong> · Alcaldía Municipal</p>
+      <p>Conserva tu número de radicado. La sesión dura 15 minutos y para ingresar nuevamente necesitarás tu PIN.</p>
+    </footer>
+  </>;
 }

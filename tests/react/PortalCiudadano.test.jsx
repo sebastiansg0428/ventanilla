@@ -39,6 +39,66 @@ beforeEach(() => {
 });
 
 describe("PortalCiudadano", () => {
+  it("normaliza el radicado al escribir y limita el valor a 17 caracteres", () => {
+    render(<PortalCiudadano />);
+    const input = screen.getByLabelText("Número de radicado");
+
+    fireEvent.change(input, { target: { value: "rad-2026 1204-0063!!extra" } });
+
+    expect(input.value).toBe("RAD-20261204-0063");
+    expect(input.value).toHaveLength(17);
+  });
+
+  it("normaliza el radicado precargado desde la URL", () => {
+    window.history.pushState({}, "", "/consultar.html?radicado=%20rad-2026%201204-0063!!");
+
+    render(<PortalCiudadano />);
+
+    expect(screen.getByLabelText("Número de radicado").value).toBe("RAD-20261204-0063");
+  });
+
+  it("muestra un error claro y no consulta con un radicado inválido", async () => {
+    render(<PortalCiudadano />);
+    const input = screen.getByLabelText("Número de radicado");
+    fireEvent.change(input, { target: { value: "RAD-20261204-006" } });
+    fireEvent.change(screen.getByLabelText("PIN de consulta"), { target: { value: "12345678" } });
+    const formulario = screen.getByRole("button", { name: "Consultar estado" }).closest("form");
+
+    fireEvent.submit(formulario);
+
+    const alerta = await screen.findByRole("alert");
+    expect(alerta.textContent).toContain("RAD-YYYYMMDD-NNNN");
+    expect(formulario.noValidate).toBe(true);
+    expect(document.activeElement).toBe(input);
+    expect(solicitarApi).not.toHaveBeenCalled();
+  });
+
+  it("muestra un error claro y no consulta con un PIN inválido", async () => {
+    render(<PortalCiudadano />);
+    const input = screen.getByLabelText("PIN de consulta");
+    fireEvent.change(input, { target: { value: "123" } });
+    const formulario = screen.getByRole("button", { name: "Consultar estado" }).closest("form");
+
+    fireEvent.submit(formulario);
+
+    const alerta = await screen.findByRole("alert");
+    expect(alerta.textContent).toContain("8 dígitos");
+    expect(document.activeElement).toBe(input);
+    expect(solicitarApi).not.toHaveBeenCalled();
+  });
+
+  it("presenta la estructura institucional del portal", () => {
+    const { container } = render(<PortalCiudadano />);
+
+    expect(container.querySelector("main.portal-ciudadano")).toBeTruthy();
+    expect(container.querySelector("header.portal-ciudadano-cabecera")).toBeTruthy();
+    expect(container.querySelector("footer.portal-ciudadano-pie")).toBeTruthy();
+    expect(container.textContent).toContain("Alcaldía Municipal");
+    expect(container.textContent).toContain("Ventanilla Única de Atención Ciudadana");
+    expect(screen.getByText("Consulta segura")).toBeTruthy();
+    expect(container.textContent).toContain("La sesión dura 15 minutos");
+  });
+
   it("desplaza al detalle y enfoca su título después de consultar correctamente", async () => {
     const scrollIntoView = vi.fn();
     const scrollIntoViewOriginal = HTMLElement.prototype.scrollIntoView;
