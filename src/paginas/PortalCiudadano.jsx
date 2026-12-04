@@ -1,0 +1,270 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { solicitarApi } from "../servicios/api";
+import { convertirFechaBogota, formatearFechaHoraLocalBogota } from "../servicios/fechas.js";
+
+function crearClaveIdempotencia() {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  const valores = globalThis.crypto?.getRandomValues?.(new Uint8Array(16)) || Uint8Array.from({ length: 16 }, () => Math.floor(Math.random() * 256));
+  valores[6] = (valores[6] & 0x0f) | 0x40;
+  valores[8] = (valores[8] & 0x3f) | 0x80;
+  const hexadecimal = Array.from(valores, valor => valor.toString(16).padStart(2, "0")).join("");
+  return `${hexadecimal.slice(0, 8)}-${hexadecimal.slice(8, 12)}-${hexadecimal.slice(12, 16)}-${hexadecimal.slice(16, 20)}-${hexadecimal.slice(20)}`;
+}
+
+function encabezadosPublicos(token, extras = {}) {
+  return { Authorization: `Bearer ${token}`, ...extras };
+}
+
+function esMismaFecha(valorA, valorB) {
+  if (!valorA || !valorB) return false;
+  const fechaA = convertirFechaBogota(valorA);
+  const fechaB = convertirFechaBogota(valorB);
+  return Boolean(fechaA && fechaB && fechaA.getTime() === fechaB.getTime());
+}
+
+function fechaEntregaUtc(valor) {
+  if (!valor) return valor;
+  const texto = String(valor).trim();
+  return /[zZ]|[+-]\d{2}:?\d{2}$/.test(texto)
+    ? texto
+    : `${texto.replace(" ", "T")}Z`;
+}
+
+export function PortalCiudadano() {
+  const numeroInicial = useMemo(() => new URLSearchParams(window.location.search).get("radicado") || "", []);
+  const [numero, setNumero] = useState(numeroInicial);
+  const [pin, setPin] = useState("");
+  const [token, setToken] = useState("");
+  const [expira, setExpira] = useState("");
+  const [estado, setEstado] = useState(null);
+  const [confirmado, setConfirmado] = useState(false);
+  const [cargando, setCargando] = useState(false);
+  const [cargandoAcuse, setCargandoAcuse] = useState(false);
+  const [descargandoId, setDescargandoId] = useState(null);
+  const [error, setError] = useState("");
+  const [mensaje, setMensaje] = useState("");
+  const claveAcuse = useRef(null);
+  const checkboxAcuse = useRef(null);
+  const resultadoRef = useRef(null);
+  const resultadoTituloRef = useRef(null);
+  const revelarResultado = useRef(false);
+
+  useEffect(() => {
+    if (!estado || !revelarResultado.current) return undefined;
+    revelarResultado.current = false;
+    const resultado = resultadoRef.current;
+    const titulo = resultadoTituloRef.current;
+    if (!resultado) return undefined;
+    const reducirMovimiento = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    resultado.scrollIntoView?.({ behavior: reducirMovimiento ? "auto" : "smooth", block: "start" });
+    const enfocarTitulo = () => titulo?.focus({ preventScroll: true });
+    if (globalThis.requestAnimationFrame) {
+      const frame = globalThis.requestAnimationFrame(enfocarTitulo);
+      return () => globalThis.cancelAnimationFrame?.(frame);
+    }
+    enfocarTitulo();
+    return undefined;
+  }, [estado]);
+
+  function limpiarPortal() {
+    setToken("");
+    setExpira("");
+    setEstado(null);
+    setConfirmado(false);
+    setMensaje("");
+    revelarResultado.current = false;
+    claveAcuse.current = null;
+    checkboxAcuse.current = null;
+  }
+
+  async function consultar(evento) {
+    evento.preventDefault();
+    setCargando(true);
+    setError("");
+    setMensaje("");
+    limpiarPortal();
+    try {
+      const respuesta = await solicitarApi("/api/public/portal/acceso", {
+        method: "POST",
+        requiereSesion: false,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ numero_radicado: numero.trim(), pin: pin.trim() }),
+      });
+      const datos = await respuesta.json();
+      if (datos.success !== true || !datos.token || !datos.estado) throw new Error("El servidor no devolvió un estado público válido.");
+      setToken(datos.token);
+      setExpira(datos.expira_en || "");
+      revelarResultado.current = true;
+      setEstado(datos.estado);
+    } catch (fallo) {
+      setError(fallo.message);
+    } finally {
+      setCargando(false);
+    }
+  }
+
+  async function actualizarEstado({ conservarError = false } = {}) {
+    if (!token) return;
+    claveAcuse.current = null;
+    setCargando(true);
+    if (!conservarError) setError("");
+    try {
+      const respuesta = await solicitarApi("/api/public/portal/estado", {
+        requiereSesion: false,
+        headers: encabezadosPublicos(token),
+      });
+      const datos = await respuesta.json();
+      if (datos.success !== true || !datos.estado) throw new Error("El servidor no devolvió un estado público válido.");
+      setEstado(datos.estado);
+    } catch (fallo) {
+      setError(fallo.status === 401 ? "La consulta expiró. Ingresa de nuevo el PIN." : fallo.message);
+      if (fallo.status === 401) limpiarPortal();
+    } finally {
+      setCargando(false);
+    }
+  }
+
+  async function descargar(documento) {
+    claveAcuse.current = null;
+    setDescargandoId(documento.id);
+    setError("");
+    try {
+      const respuesta = await solicitarApi(`/api/public/portal/respuesta/${encodeURIComponent(documento.id)}`, {
+        requiereSesion: false,
+        headers: encabezadosPublicos(token),
+      });
+      const blob = await respuesta.blob();
+      const url = URL.createObjectURL(blob);
+      const enlace = document.createElement("a");
+      enlace.href = url;
+      enlace.download = documento.nombre_archivo || "respuesta.pdf";
+      enlace.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    } catch (fallo) {
+      setError(fallo.status === 401 ? "La consulta expiró. Ingresa de nuevo el PIN." : fallo.message);
+      if (fallo.status === 401) limpiarPortal();
+    } finally {
+      setDescargandoId(null);
+    }
+  }
+
+  function errorIncierto(fallo) {
+    return !fallo.status || fallo.status >= 500;
+  }
+
+  async function registrarAcuse() {
+    if (!token) return false;
+    if (!confirmado) {
+      setMensaje("");
+      setError("Marca «Confirmo que recibí la respuesta» antes de continuar.");
+      checkboxAcuse.current?.focus();
+      return false;
+    }
+    if (!claveAcuse.current) claveAcuse.current = crearClaveIdempotencia();
+    setCargandoAcuse(true);
+    setError("");
+    setMensaje("");
+    try {
+      const respuesta = await solicitarApi("/api/public/portal/acuse", {
+        method: "POST",
+        requiereSesion: false,
+        headers: encabezadosPublicos(token, {
+          "Content-Type": "application/json",
+          "Idempotency-Key": claveAcuse.current,
+        }),
+        body: JSON.stringify({ actor_tipo: "ciudadano", confirmado: true }),
+      });
+      const datos = await respuesta.json();
+      if (datos.success !== true || !datos.estado) throw new Error("El servidor no confirmó el acuse.");
+      setEstado(datos.estado);
+      setMensaje("Acuse digital registrado. El radicado quedó entregado.");
+      claveAcuse.current = null;
+      return true;
+    } catch (fallo) {
+      setError(fallo.status === 401 ? "La consulta expiró. Ingresa de nuevo el PIN." : fallo.message);
+      if (fallo.status === 401) {
+        claveAcuse.current = null;
+        limpiarPortal();
+      } else if (!errorIncierto(fallo)) {
+        claveAcuse.current = null;
+      }
+      if (fallo.status === 409) {
+        await actualizarEstado({ conservarError: true });
+      }
+      return false;
+    } finally {
+      setCargandoAcuse(false);
+    }
+  }
+
+  async function confirmarYDescargar(documento) {
+    if (entregado) {
+      await descargar(documento);
+      return;
+    }
+    const acuseRegistrado = await registrarAcuse();
+    if (acuseRegistrado) await descargar(documento);
+  }
+
+  const entregado = estado?.estado === "Entregado";
+  const puedeAcusar = Boolean(estado?.respuesta_disponible) && !entregado;
+  const documentos = estado?.documentos || [];
+  const fechaRecepcion = estado?.hitos?.find(hito => hito.codigo === "radicado_recibido")?.fecha;
+
+  return <main className="portal-ciudadano pagina-contenido">
+    <header className="portal-ciudadano-cabecera">
+      <p className="portal-ciudadano-antetitulo">GESTIÓN DOCUMENTAL · VENTANILLA ÚNICA</p>
+      <h1>Consulta ciudadana</h1>
+      <p>Consulta los hitos públicos de tu radicado y descarga la respuesta cuando esté disponible.</p>
+    </header>
+    <section className="portal-ciudadano-acceso" aria-labelledby="portal-acceso-titulo">
+      <h2 id="portal-acceso-titulo">Ingresa tus datos de consulta</h2>
+      <p>Usa el número del radicado y el PIN que aparecen en tu comprobante. La sesión pública dura 15 minutos y no muestra notas internas.</p>
+      <form onSubmit={consultar} className="portal-ciudadano-form">
+        <label htmlFor="portal-radicado">Número de radicado</label>
+        <input id="portal-radicado" value={numero} onChange={evento => setNumero(evento.target.value)} required placeholder="RAD-20261203-0001" />
+        <label htmlFor="portal-pin">PIN de consulta</label>
+        <input id="portal-pin" value={pin} onChange={evento => setPin(evento.target.value.replace(/\D/g, "").slice(0, 8))} inputMode="numeric" maxLength={8} pattern="[0-9]{8}" required placeholder="8 dígitos" />
+        <button className="entregas-boton entregas-boton--primario" type="submit" disabled={cargando}>{cargando ? "Consultando…" : "Consultar estado"}</button>
+      </form>
+      {error && <div className="portal-ciudadano-error" role="alert">{error}</div>}
+      {mensaje && <div className="portal-ciudadano-exito" role="status">{mensaje}</div>}
+    </section>
+    {estado && <section ref={resultadoRef} className="portal-ciudadano-resultado" aria-labelledby="portal-resultado-titulo">
+      <div className="portal-ciudadano-resultado-cabecera">
+        <div><p className="portal-ciudadano-antetitulo">Radicado consultado</p><h2 ref={resultadoTituloRef} id="portal-resultado-titulo" tabIndex="-1">{estado.numero_radicado}</h2></div>
+        <span className="portal-ciudadano-estado">{estado.estado}</span>
+      </div>
+      {expira && <p className="portal-ciudadano-sesion" role="status"><strong>Consulta pública activa hasta {formatearFechaHoraLocalBogota(expira)}.</strong> Luego deberás ingresar el PIN nuevamente; tu trámite no vence.</p>}
+      <ol className="portal-ciudadano-hitos" aria-label="Trazabilidad pública del radicado">
+        {estado.hitos.map(hito => {
+          const fechaHito = hito.codigo === "entregado" ? fechaEntregaUtc(hito.fecha) : hito.fecha;
+          const muestraFecha = fechaHito && !(hito.codigo === "en_tramite" && esMismaFecha(hito.fecha, fechaRecepcion));
+          return <li key={hito.codigo} className={`portal-ciudadano-hito portal-ciudadano-hito--${hito.estado}`}>
+            <span className="portal-ciudadano-hito-marca" aria-hidden="true" />
+            <div>
+              <h3>{hito.titulo}</h3>
+              {hito.dependencia && <p>Dependencia: {hito.dependencia}</p>}
+              {muestraFecha && <time dateTime={fechaHito}>{formatearFechaHoraLocalBogota(fechaHito)}</time>}
+            </div>
+          </li>;
+        })}
+      </ol>
+      {puedeAcusar && <section className="portal-ciudadano-acuse" aria-labelledby="portal-acuse-titulo">
+        <h3 id="portal-acuse-titulo">Confirmar recepción digital</h3>
+        <p>Al confirmar, registras que recibiste la respuesta. Esta acción genera un acuse con fecha y hora y cierra el radicado por el canal digital.</p>
+        <label htmlFor="portal-confirmar-acuse"><input ref={checkboxAcuse} id="portal-confirmar-acuse" type="checkbox" checked={confirmado} onChange={evento => setConfirmado(evento.target.checked)} /> Confirmo que recibí la respuesta.</label>
+        {documentos.length ? <p className="portal-ciudadano-acuse-ayuda">Después de marcar la casilla, pulsa «Confirmar y descargar PDF» en el documento que deseas abrir.</p> : <button className="entregas-boton entregas-boton--primario" type="button" onClick={() => registrarAcuse()} disabled={!confirmado || cargandoAcuse}>{cargandoAcuse ? "Registrando…" : "Confirmar recepción digital"}</button>}
+      </section>}
+      {estado.respuesta_disponible && <section className="portal-ciudadano-documentos" aria-labelledby="portal-documentos-titulo">
+        <h3 id="portal-documentos-titulo">Respuesta disponible</h3>
+        {documentos.length ? <ul>{documentos.map(documento => <li key={documento.id}><span className="portal-ciudadano-documento-nombre">{documento.nombre_archivo}</span><button className="entregas-boton entregas-boton--primario" type="button" onClick={() => confirmarYDescargar(documento)} disabled={cargandoAcuse || descargandoId === documento.id}>{descargandoId === documento.id ? "Descargando…" : puedeAcusar ? "Confirmar y descargar PDF" : "Descargar PDF de respuesta"}</button></li>)}</ul> : <p>La respuesta está disponible, pero no tiene documentos adjuntos.</p>}
+      </section>}
+      {entregado && <div className="portal-ciudadano-exito" role="status">Este radicado figura como Entregado. La trazabilidad pública conserva la fecha del cierre.</div>}
+      <div className="portal-ciudadano-acciones" aria-label="Acciones de la consulta">
+        <button type="button" className="entregas-boton entregas-boton--primario" disabled={cargando} onClick={actualizarEstado}>{cargando ? "Actualizando…" : "Actualizar estado"}</button>
+        <button type="button" className="entregas-boton entregas-boton--secundario" onClick={limpiarPortal}>Consultar otro radicado</button>
+      </div>
+    </section>}
+  </main>;
+}

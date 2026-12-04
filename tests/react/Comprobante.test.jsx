@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { crearPdfComprobante } from "../../src/servicios/comprobante.js";
+import { crearMatrizQr, crearPdfComprobante } from "../../src/servicios/comprobante.js";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -37,7 +37,7 @@ function crearPdfMock({ paginas = 1, textos = [], rectangulos = [], imagenes = [
   };
 }
 
-it("crea una etiqueta de 100 x 150 mm con radicado y Code 128", async () => {
+it("crea una etiqueta de 100 x 150 mm con radicado y sin código de barras", async () => {
   let opciones;
   const textos = [];
   const rectangulos = [];
@@ -81,10 +81,7 @@ it("crea una etiqueta de 100 x 150 mm con radicado y Code 128", async () => {
   expect(textos.find(({ texto }) => texto === "Sistema de Ventanilla Única")?.tamanoFuente).toBe(4.8);
   expect(lineas).toContainEqual([6, 18, 94, 18]);
 
-  const barras = rectangulos.filter(([, , , alto, estilo]) => estilo === "F" && alto === 9);
-  expect(barras.length).toBeGreaterThan(20);
-  expect(Math.min(...barras.map(([x]) => x))).toBeCloseTo(19);
-  expect(Math.max(...barras.map(([x, , ancho]) => x + ancho))).toBeLessThanOrEqual(81.01);
+  expect(rectangulos.some(([, , , alto]) => alto === 9)).toBe(false);
 });
 
 it.each(["Planeación histórica", null])("incluye el origen interno guardado %s y pagina asuntos largos", async (origen) => {
@@ -150,4 +147,62 @@ it("rechaza la carga fallida del escudo y permite reintentar sin PDF incompleto"
   fetch.mockRejectedValueOnce(new Error("Sin conexión"));
   await expect(crearPdfComprobante({})).rejects.toThrow("Sin conexión");
   expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it("usa QR y PIN para un radicado externo con portal disponible", async () => {
+  const textos = [];
+  const rectangulos = [];
+  const imagenes = [];
+  const pdf = crearPdfMock({ textos, rectangulos, imagenes });
+  vi.stubGlobal("jspdf", { jsPDF: function () { return pdf; } });
+
+  await crearPdfComprobante({
+    numero_radicado: "RAD-20261203-0001",
+    fecha_hora: "3/12/2026, 10:00 a. m.",
+    tipo_comunicacion: "Externa",
+    portal_url: "http://localhost:5173/consultar.html?radicado=RAD-20261203-0001",
+    portal_pin: "12345678",
+    asunto_documento: "Solicitud externa",
+  });
+
+  expect(imagenes.some(([, tipo]) => tipo === "SVG")).toBe(false);
+  expect(rectangulos.some(([x, y, ancho, alto]) =>
+    x === 70 && y === 28 && ancho === 18 && alto === 18)).toBe(true);
+  const modulosQr = rectangulos.filter(([x, y, ancho, alto]) =>
+    x >= 70 && y >= 28 && x + ancho <= 88 && y + alto <= 46);
+  expect(modulosQr.length).toBeGreaterThan(50);
+  expect(modulosQr.slice(1).every(([x, y, ancho, alto]) =>
+    x > 70 && y > 28 && x + ancho < 88 && y + alto < 46)).toBe(true);
+  const areaOscura = modulosQr.slice(1).reduce((total, [, , ancho, alto]) => total + (ancho * alto), 0);
+  expect(areaOscura / (18 * 18)).toBeGreaterThan(0.25);
+  const textoConsulta = textos.find(({ texto }) => texto === "Consulta ciudadana");
+  const textoPin = textos.find(({ texto }) => texto === "PIN de consulta: 12345678");
+  const textoDetalles = textos.find(({ texto }) => texto === "DETALLES DEL TRÁMITE");
+  const textoRadicado = textos.find(({ texto }) => texto === "RAD-20261203-0001");
+  const textoFecha = textos.find(({ texto }) => texto === "Fecha y hora: 3/12/2026, 10:00 a. m.");
+  expect(textoConsulta).toEqual(expect.objectContaining({ x: 79, y: 50 }));
+  expect(textoPin).toEqual(expect.objectContaining({ x: 79, y: 55 }));
+  expect(textoDetalles).toEqual(expect.objectContaining({ y: 64 }));
+  expect(textoRadicado).toEqual(expect.objectContaining({ x: 8, y: 38 }));
+  expect(textoFecha).toEqual(expect.objectContaining({ x: 8, y: 45 }));
+  expect(textoDetalles.y - textoPin.y).toBeGreaterThanOrEqual(9);
+  expect(textos.some(({ texto }) => texto.includes("http://localhost:5173/consultar.html"))).toBe(false);
+  expect(pdf.getNumberOfPages()).toBe(1);
+});
+
+it("genera la matriz QR estándar completa para la URL pública", () => {
+  const matriz = crearMatrizQr(
+    "https://6fldsq9w-5173.use2.devtunnels.ms/consultar.html?radicado=RAD-20261204-0063",
+  );
+  const serializada = matriz.map((fila) => fila.map((modulo) => (modulo ? "1" : "0")).join("")).join("|");
+  let huella = 2166136261;
+  for (const caracter of serializada) {
+    huella ^= caracter.charCodeAt(0);
+    huella = Math.imul(huella, 16777619);
+  }
+
+  expect(matriz).toHaveLength(37);
+  expect(matriz.every((fila) => fila.length === 37 && fila.every((modulo) => typeof modulo === "boolean"))).toBe(true);
+  expect(matriz.flat().filter(Boolean)).toHaveLength(718);
+  expect(huella >>> 0).toBe(4221053733);
 });

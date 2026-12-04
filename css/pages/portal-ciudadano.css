@@ -1,0 +1,67 @@
+.portal-ciudadano {
+  width: min(100% - 2rem, 62rem);
+  margin: 3rem auto;
+  color: #173b72;
+}
+
+.portal-ciudadano-cabecera { margin-bottom: 1.5rem; }
+.portal-ciudadano-antetitulo { color: #1555d1; font-size: .78rem; font-weight: 700; letter-spacing: .08em; margin: 0 0 .5rem; }
+.portal-ciudadano h1, .portal-ciudadano h2, .portal-ciudadano h3 { color: #08285e; }
+.portal-ciudadano h1 { margin: 0; font-size: clamp(2rem, 4vw, 3rem); }
+.portal-ciudadano-acceso, .portal-ciudadano-resultado { background: #fff; border: 1px solid #cbdcf5; border-radius: 1rem; box-shadow: 0 8px 24px rgb(22 61 117 / 8%); padding: clamp(1rem, 3vw, 1.75rem); margin-top: 1rem; }
+.portal-ciudadano-resultado { scroll-margin-top: 1.25rem; }
+.portal-ciudadano-form { display: grid; gap: .55rem; max-width: 34rem; }
+.portal-ciudadano-form input { min-height: 2.8rem; border: 1px solid #b7cbe8; border-radius: .55rem; padding: .6rem .75rem; font: inherit; color: #173b72; }
+.portal-ciudadano-form button { justify-self: start; margin-top: .5rem; }
+.portal-ciudadano .entregas-boton {
+  min-height: 2.75rem;
+  border: 1px solid #1555d1;
+  border-radius: .65rem;
+  padding: .65rem 1rem;
+  background: #fff;
+  color: #1555d1;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease, box-shadow .15s ease, border-color .15s ease;
+}
+.portal-ciudadano .entregas-boton:hover:not(:disabled) { background: #eff6ff; }
+.portal-ciudadano .entregas-boton:focus-visible { outline: 3px solid #f4c542; outline-offset: 2px; }
+.portal-ciudadano .entregas-boton:disabled { cursor: wait; opacity: .65; }
+.portal-ciudadano .entregas-boton--primario { background: #1555d1; color: #fff; box-shadow: 0 4px 10px rgb(21 85 209 / 18%); }
+.portal-ciudadano .entregas-boton--primario:hover:not(:disabled) { background: #0d43af; }
+.portal-ciudadano .entregas-boton--secundario { border-color: #9bb6da; color: #173b72; }
+.portal-ciudadano-error, .portal-ciudadano-exito { border-radius: .55rem; padding: .8rem 1rem; margin-top: 1rem; }
+.portal-ciudadano-error { color: #9b1c1c; background: #fff1f1; border: 1px solid #f1aaaa; }
+.portal-ciudadano-exito { color: #096b3c; background: #ecfff4; border: 1px solid #8ae0b2; }
+.portal-ciudadano-resultado-cabecera { display: flex; justify-content: space-between; gap: 1rem; align-items: start; }
+.portal-ciudadano-resultado-cabecera h2 { margin: 0; }
+.portal-ciudadano-resultado-cabecera h2:focus-visible { outline: 3px solid #f4c542; outline-offset: .25rem; border-radius: .2rem; }
+.portal-ciudadano-estado { background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: .5rem; color: #334155; font-weight: 600; padding: .4rem .65rem; white-space: nowrap; }
+.portal-ciudadano-sesion { color: #214d83; background: #eff6ff; border: 1px solid #bfd6f4; border-radius: .65rem; padding: .75rem .9rem; margin: 1rem 0 0; font-size: .9rem; }
+.portal-ciudadano-sesion strong { color: #08285e; }
+.portal-ciudadano-hitos { position: relative; list-style: none; padding: 0; margin: 1.5rem 0; display: grid; gap: 1rem; }
+.portal-ciudadano-hitos::before { content: ""; position: absolute; left: .58rem; top: .8rem; bottom: .8rem; width: 2px; background: #d7e3f2; }
+.portal-ciudadano-hito { position: relative; display: grid; grid-template-columns: 1.25rem 1fr; gap: .75rem; align-items: start; }
+.portal-ciudadano-hito-marca { width: .85rem; height: .85rem; margin-top: .3rem; border-radius: 50%; background: #cbd5e1; box-shadow: 0 0 0 4px #f1f5f9; }
+.portal-ciudadano-hito--completado .portal-ciudadano-hito-marca { background: #16a765; box-shadow: 0 0 0 4px #dcfce7; }
+.portal-ciudadano-hito--actual .portal-ciudadano-hito-marca { background: #1555d1; box-shadow: 0 0 0 4px #dbeafe; }
+.portal-ciudadano-hito h3 { margin: 0; font-size: 1rem; }
+.portal-ciudadano-hito p, .portal-ciudadano-hito time { margin: .2rem 0 0; color: #526b8e; font-size: .9rem; }
+.portal-ciudadano-documentos, .portal-ciudadano-acuse { border-top: 1px solid #d9e4f2; padding-top: 1.25rem; margin-top: 1.25rem; }
+.portal-ciudadano-documentos ul { display: grid; gap: .7rem; padding: 0; list-style: none; }
+.portal-ciudadano-documentos li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; border: 1px solid #d5e1f0; border-radius: .6rem; padding: .75rem; }
+.portal-ciudadano-documento-nombre { overflow-wrap: anywhere; }
+.portal-ciudadano-acuse label { display: flex; gap: .6rem; align-items: center; margin: 1rem 0; }
+.portal-ciudadano-acuse-ayuda { color: #526b8e; font-size: .9rem; margin: .75rem 0 0; }
+.portal-ciudadano-acciones { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; margin-top: 1.25rem; }
+.portal-ciudadano-acciones .entregas-boton { width: 100%; }
+
+@media (max-width: 600px) {
+  .portal-ciudadano { width: min(100% - 1rem, 62rem); margin: 1.25rem auto; }
+  .portal-ciudadano-resultado-cabecera, .portal-ciudadano-documentos li { flex-direction: column; align-items: stretch; }
+  .portal-ciudadano-estado { align-self: start; }
+  .portal-ciudadano-documentos li .entregas-boton { width: 100%; }
+  .portal-ciudadano-form button, .portal-ciudadano-acciones { width: 100%; }
+  .portal-ciudadano-acciones { grid-template-columns: 1fr; }
+}

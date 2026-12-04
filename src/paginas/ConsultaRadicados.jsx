@@ -1256,12 +1256,46 @@ function VistaConsultaRadicados({ usuario }) {
     try {
       if (!obtenerDiaRadicacion(radicado))
         throw new Error("El radicado no tiene fecha válida.");
-      const pdf = await crearPdfComprobante({
+      let datosComprobante = {
         ...radicado,
         fecha_hora: formatearFechaRadicacion(radicado),
-      });
+      };
+      let avisoPortal = "";
+      if (String(radicado.tipo_comunicacion || "").trim().toLowerCase() === "externa") {
+        if (radicado.portal_pin) {
+          datosComprobante = {
+            ...datosComprobante,
+            portal_url: new URL(
+              `consultar.html?radicado=${encodeURIComponent(radicado.numero_radicado)}`,
+              window.location.href,
+            ).href,
+          };
+        } else {
+          try {
+            const respuestaPin = await solicitarApi(
+              `/api/public/portal/reimpresion/${encodeURIComponent(radicado.numero_radicado)}`,
+            );
+            const acceso = await respuestaPin.json();
+            datosComprobante = {
+              ...datosComprobante,
+              portal_pin: acceso.portal_pin,
+              portal_url: new URL(
+                `consultar.html?radicado=${encodeURIComponent(radicado.numero_radicado)}`,
+                window.location.href,
+              ).href,
+            };
+          } catch (error) {
+            if (error.status !== 409) throw error;
+            avisoPortal = error.message;
+          }
+        }
+      }
+      const pdf = await crearPdfComprobante(datosComprobante);
       if (solicitud !== solicitudComprobante.current) return;
       setUrlComprobante(URL.createObjectURL(pdf.output("blob")));
+      if (avisoPortal) {
+        window.alert(`${avisoPortal} Se mostrará el comprobante interno sin QR ni PIN.`);
+      }
     } catch (error) {
       if (solicitud === solicitudComprobante.current) {
         window.alert(`No se pudo generar el comprobante. ${error.message}`);
@@ -2821,7 +2855,7 @@ function VistaConsultaRadicados({ usuario }) {
                     .trim()
                     .toLowerCase() === "externa" &&
                     (respuestaConsultada.radicado.estado === "Entregado"
-                      ? " La entrega final está acreditada por Ventanilla."
+                      ? " La entrega final está registrada. Consulta el canal y la evidencia en la trazabilidad."
                       : " Esto no acredita su envío ni su entrega al destinatario.")}
                 </p>
               )}
@@ -2833,7 +2867,7 @@ function VistaConsultaRadicados({ usuario }) {
                   .toLowerCase() === "externa" && (
                   <p role="status">
                     {respuestaConsultada.radicado.estado === "Entregado"
-                      ? "Entrega final acreditada por Ventanilla."
+                      ? "Entrega final registrada; consulta el canal y la evidencia en la trazabilidad."
                       : "Respuesta registrada; pendiente de entrega por Ventanilla."}
                   </p>
                 )}

@@ -4,8 +4,8 @@ const ANCHO_ETIQUETA = 100;
 const ALTO_ETIQUETA = 150;
 const MARGEN_HORIZONTAL = 6;
 const ANCHO_UTIL = ANCHO_ETIQUETA - (MARGEN_HORIZONTAL * 2);
-const ANCHO_CODIGO = 70;
-const ALTO_CODIGO = 9;
+const TAMANO_QR = 18;
+const MARGEN_QR = 4;
 const ANCHO_ESCUDO = 9;
 const TAMANO_TITULO = 7.5;
 const TAMANO_SUBTITULO = 4.8;
@@ -13,64 +13,190 @@ const Y_LINEA_CABECERA = 18;
 const LIMITE_CONTENIDO = 137;
 const ALTURA_LINEA = 4.4;
 
-// Code 128: cada patrón contiene anchos alternados de barra y espacio.
-const PATRONES_CODE128 = [
-  '212222', '222122', '222221', '121223', '121322', '131222', '122213',
-  '122312', '132212', '221213', '221312', '231212', '112232', '122132',
-  '122231', '113222', '123122', '123221', '223211', '221132', '221231',
-  '213212', '223112', '312131', '311222', '321122', '321221', '312212',
-  '322112', '322211', '212123', '212321', '232121', '111323', '131123',
-  '131321', '112313', '132113', '132311', '211313', '231113', '231311',
-  '112133', '112331', '132131', '113123', '113321', '133121', '313121',
-  '211331', '231131', '213113', '213311', '213131', '311123', '311321',
-  '331121', '312113', '312311', '332111', '314111', '221411', '431111',
-  '111224', '111422', '121124', '121421', '141122', '141221', '112214',
-  '112412', '122114', '122411', '142112', '142211', '241211', '221114',
-  '413111', '241112', '134111', '111242', '121142', '121241', '114212',
-  '124112', '124211', '411212', '421112', '421211', '212141', '214121',
-  '412121', '111143', '111341', '131141', '114113', '114311', '411113',
-  '411311', '113141', '114131', '311141', '411131', '211412', '211214',
-  '211232', '2331112',
-];
+// QR byte-mode version 5-L: alcanza para la URL pública del radicado y evita
+// depender de un CDN o de una librería externa al generar el comprobante.
+// Esta versión usa un único bloque de datos de 108 codewords y 26 codewords
+// de corrección; respetar esa tabla es necesario para que el QR sea legible.
+const QR_VERSION = 5;
+const QR_TAMANO = 17 + (QR_VERSION * 4);
+const QR_DATOS_POR_BLOQUE = 108;
+const QR_ECC_POR_BLOQUE = 26;
+const QR_EXP = new Uint8Array(512);
+const QR_LOG = new Uint8Array(256);
+let qrValor = 1;
+for (let indice = 0; indice < 255; indice += 1) {
+  QR_EXP[indice] = qrValor;
+  QR_LOG[qrValor] = indice;
+  qrValor <<= 1;
+  if (qrValor & 0x100) qrValor ^= 0x11d;
+}
+for (let indice = 255; indice < QR_EXP.length; indice += 1) QR_EXP[indice] = QR_EXP[indice - 255];
 
-function codificarCode128B(valor) {
-  const texto = String(valor ?? '');
-  const valores = Array.from(texto, (caracter) => {
-    const codigo = caracter.charCodeAt(0);
-    if (codigo < 32 || codigo > 126) {
-      throw new Error('El número de radicado contiene caracteres no compatibles con Code 128.');
-    }
-    return codigo - 32;
-  });
-  const simbolos = [104, ...valores];
-  const checksum = simbolos.reduce(
-    (total, simbolo, indice) => total + (indice === 0 ? simbolo : simbolo * indice),
-    0,
-  ) % 103;
-  simbolos.push(checksum, 106);
-  return simbolos.map((simbolo) => PATRONES_CODE128[simbolo]);
+function qrMultiplicar(a, b) {
+  return a === 0 || b === 0 ? 0 : QR_EXP[QR_LOG[a] + QR_LOG[b]];
 }
 
-function dibujarCode128(documentoPdf, valor, x, y, ancho, alto) {
-  const patrones = codificarCode128B(valor);
-  const zonaSilenciosa = 4;
-  const modulos = patrones.reduce(
-    (total, patron) => total + Array.from(patron, Number).reduce((subtotal, anchoBarra) => subtotal + anchoBarra, 0),
-    0,
-  );
-  const anchoModulo = (ancho - (zonaSilenciosa * 2)) / modulos;
-  let coordenadaX = x + zonaSilenciosa;
-  documentoPdf.setFillColor(0, 0, 0);
-  for (const patron of patrones) {
-    let esBarra = true;
-    for (const caracterAncho of patron) {
-      const anchoSegmento = Number(caracterAncho) * anchoModulo;
-      if (esBarra) documentoPdf.rect(coordenadaX, y, anchoSegmento, alto, 'F');
-      coordenadaX += anchoSegmento;
-      esBarra = !esBarra;
+function qrGenerador(ecc) {
+  let polinomio = [1];
+  for (let indice = 0; indice < ecc; indice += 1) {
+    const siguiente = Array(polinomio.length + 1).fill(0);
+    polinomio.forEach((valor, posicion) => {
+      siguiente[posicion] ^= valor;
+      siguiente[posicion + 1] ^= qrMultiplicar(valor, QR_EXP[indice]);
+    });
+    polinomio = siguiente;
+  }
+  return polinomio;
+}
+
+function qrCorreccion(datos, ecc) {
+  const generador = qrGenerador(ecc);
+  const resto = Array(ecc).fill(0);
+  for (const byte of datos) {
+    const factor = byte ^ resto[0];
+    resto.shift();
+    resto.push(0);
+    for (let indice = 0; indice < ecc; indice += 1) {
+      resto[indice] ^= qrMultiplicar(generador[indice + 1], factor);
     }
   }
-  return { anchoModulo, modulos, zonaSilenciosa };
+  return resto;
+}
+
+function qrBch(valor, polinomio) {
+  let resultado = valor;
+  const grado = (numero) => numero.toString(2).length - 1;
+  while (grado(resultado) >= grado(polinomio)) {
+    resultado ^= polinomio << (grado(resultado) - grado(polinomio));
+  }
+  return resultado;
+}
+
+export function crearMatrizQr(texto) {
+  const bytes = new TextEncoder().encode(texto);
+  if (bytes.length > 96) throw new Error('La URL pública es demasiado larga para el QR del comprobante.');
+  const bits = [0, 1, 0, 0];
+  for (let indice = 7; indice >= 0; indice -= 1) bits.push((bytes.length >> indice) & 1);
+  bytes.forEach((byte) => {
+    for (let indice = 7; indice >= 0; indice -= 1) bits.push((byte >> indice) & 1);
+  });
+  for (let indice = 0; indice < 4 && bits.length < QR_DATOS_POR_BLOQUE * 16; indice += 1) bits.push(0);
+  while (bits.length % 8) bits.push(0);
+  const datos = [];
+  for (let indice = 0; indice < bits.length; indice += 8) {
+    datos.push(bits.slice(indice, indice + 8).reduce((total, bit) => (total << 1) | bit, 0));
+  }
+  const rellenos = [0xec, 0x11];
+  let relleno = 0;
+  while (datos.length < QR_DATOS_POR_BLOQUE) datos.push(rellenos[relleno++ % 2]);
+  const bloques = [datos];
+  const codewords = [];
+  for (let indice = 0; indice < QR_DATOS_POR_BLOQUE; indice += 1) blocksPush(codewords, bloques, indice);
+  const correcciones = bloques.map((bloque) => qrCorreccion(bloque, QR_ECC_POR_BLOQUE));
+  for (let indice = 0; indice < QR_ECC_POR_BLOQUE; indice += 1) blocksPush(codewords, correcciones, indice);
+
+  const matriz = Array.from({ length: QR_TAMANO }, () => Array(QR_TAMANO).fill(null));
+  const poner = (fila, columna, valor) => {
+    if (fila >= 0 && fila < QR_TAMANO && columna >= 0 && columna < QR_TAMANO) matriz[fila][columna] = Boolean(valor);
+  };
+  const finder = (fila, columna) => {
+    for (let y = -1; y <= 7; y += 1) for (let x = -1; x <= 7; x += 1) {
+      const dentro = y >= 0 && y <= 6 && x >= 0 && x <= 6;
+      const oscuro = dentro && (y === 0 || y === 6 || x === 0 || x === 6 || (y >= 2 && y <= 4 && x >= 2 && x <= 4));
+      poner(fila + y, columna + x, oscuro);
+    }
+  };
+  finder(0, 0); finder(QR_TAMANO - 7, 0); finder(0, QR_TAMANO - 7);
+  for (let indice = 8; indice < QR_TAMANO - 8; indice += 1) {
+    if (matriz[6][indice] === null) poner(6, indice, indice % 2 === 0);
+    if (matriz[indice][6] === null) poner(indice, 6, indice % 2 === 0);
+  }
+  const centro = 30;
+  for (let y = centro - 2; y <= centro + 2; y += 1) for (let x = centro - 2; x <= centro + 2; x += 1) {
+    if (matriz[y][x] === null) poner(y, x, Math.max(Math.abs(y - centro), Math.abs(x - centro)) !== 1);
+  }
+  // Nivel L y máscara 0. El formato se escribe en las dos copias exigidas
+  // por el estándar para que el lector pueda recuperar la configuración aun
+  // si una zona del código queda parcialmente deteriorada.
+  const formatoDatos = (1 << 3) | 0;
+  const formatoCompleto = ((formatoDatos << 10) | qrBch(formatoDatos << 10, 0x537)) ^ 0x5412;
+  for (let indice = 0; indice < 15; indice += 1) {
+    const oscuro = ((formatoCompleto >> indice) & 1) === 1;
+    if (indice < 6) poner(indice, 8, oscuro);
+    else if (indice < 8) poner(indice + 1, 8, oscuro);
+    else poner(QR_TAMANO - 15 + indice, 8, oscuro);
+    if (indice < 8) poner(8, QR_TAMANO - indice - 1, oscuro);
+    else if (indice < 9) poner(8, 15 - indice, oscuro);
+    else poner(8, 15 - indice - 1, oscuro);
+  }
+  poner(QR_TAMANO - 8, 8, true);
+  let bit = 0;
+  let fila = QR_TAMANO - 1;
+  let direccion = -1;
+  for (let columna = QR_TAMANO - 1; columna > 0; columna -= 2) {
+    if (columna === 6) columna -= 1;
+    while (fila >= 0 && fila < QR_TAMANO) {
+      for (let desplazamiento = 0; desplazamiento < 2; desplazamiento += 1) {
+        const actual = columna - desplazamiento;
+        if (matriz[fila][actual] === null) {
+          const valor = bit < codewords.length * 8 ? ((codewords[Math.floor(bit / 8)] >> (7 - (bit % 8))) & 1) === 1 : false;
+          matriz[fila][actual] = ((fila + actual) % 2 === 0) ? !valor : valor;
+          bit += 1;
+        }
+      }
+      fila += direccion;
+    }
+    fila -= direccion;
+    direccion = -direccion;
+  }
+  // La versión 5 puede conservar algunos bits de relleno al final del área
+  // de datos. Esos módulos forman parte del QR y deben quedar explícitamente
+  // claros, no permanecer como valores indefinidos.
+  matriz.forEach((fila) => fila.forEach((modulo, columna) => {
+    if (modulo === null) fila[columna] = false;
+  }));
+  const modulosOscuros = matriz.reduce(
+    (total, fila) => total + fila.filter(Boolean).length,
+    0,
+  );
+  if (modulosOscuros / (QR_TAMANO * QR_TAMANO) < 0.25) {
+    throw new Error('La matriz QR quedó incompleta y no es segura para escanear.');
+  }
+  return matriz;
+}
+
+function blocksPush(destino, bloques, indice) {
+  for (const bloque of bloques) destino.push(bloque[indice]);
+}
+
+function dibujarQrVectorial(documentoPdf, texto, x, y, tamano) {
+  const matriz = crearMatrizQr(texto);
+  const unidades = QR_TAMANO + MARGEN_QR * 2;
+  const tamanoModulo = tamano / unidades;
+
+  // Se dibuja un fondo blanco y una zona silenciosa para facilitar el escaneo.
+  documentoPdf.setFillColor(255, 255, 255);
+  documentoPdf.rect(x, y, tamano, tamano, 'F');
+  documentoPdf.setFillColor(0, 0, 0);
+  // Dibujar tramos horizontales continuos evita líneas visuales entre
+  // módulos contiguos cuando el PDF se rasteriza en el visor.
+  matriz.forEach((fila, filaIndice) => {
+    let inicioTramo = null;
+    fila.forEach((oscuro, columnaIndice) => {
+      if (oscuro && inicioTramo === null) inicioTramo = columnaIndice;
+      const esFinTramo = inicioTramo !== null && (!oscuro || columnaIndice === fila.length - 1);
+      if (!esFinTramo) return;
+      const finTramo = oscuro && columnaIndice === fila.length - 1 ? columnaIndice + 1 : columnaIndice;
+      documentoPdf.rect(
+        x + ((inicioTramo + MARGEN_QR) * tamanoModulo),
+        y + ((filaIndice + MARGEN_QR) * tamanoModulo),
+        (finTramo - inicioTramo) * tamanoModulo,
+        tamanoModulo,
+        'F',
+      );
+      inicioTramo = null;
+    });
+  });
 }
 
 export async function crearPdfComprobante(datos) {
@@ -105,8 +231,9 @@ export async function crearPdfComprobante(datos) {
   };
 
   dibujarCabecera();
+  const portalDisponible = datos.tipo_comunicacion === 'Externa' && datos.portal_url && datos.portal_pin;
   documentoPdf.setFillColor(245, 245, 245);
-  documentoPdf.rect(MARGEN_HORIZONTAL, 24, ANCHO_UTIL, 24, 'F');
+  documentoPdf.rect(MARGEN_HORIZONTAL, 24, ANCHO_UTIL, portalDisponible ? 36 : 24, 'F');
   documentoPdf.setTextColor(0, 0, 0);
   documentoPdf.setFont('helvetica', 'bold');
   documentoPdf.setFontSize(6.6);
@@ -117,17 +244,19 @@ export async function crearPdfComprobante(datos) {
   documentoPdf.setFontSize(6.2);
   documentoPdf.text(`Fecha y hora: ${datos.fecha_hora || ''}`, MARGEN_HORIZONTAL + 2, 45);
 
-  const codigoY = 52;
-  dibujarCode128(
-    documentoPdf,
-    String(datos.numero_radicado || ''),
-    (ANCHO_ETIQUETA - ANCHO_CODIGO) / 2,
-    codigoY,
-    ANCHO_CODIGO,
-    ALTO_CODIGO,
-  );
-
-  let coordenadaY = 67;
+  let coordenadaY = 55;
+  if (portalDisponible) {
+    const qrX = 70;
+    const qrCentroX = qrX + (TAMANO_QR / 2);
+    dibujarQrVectorial(documentoPdf, datos.portal_url, qrX, 28, TAMANO_QR);
+    documentoPdf.setFont('helvetica', 'normal');
+    documentoPdf.setFontSize(5.2);
+    documentoPdf.text('Consulta ciudadana', qrCentroX, 50, { align: 'center' });
+    documentoPdf.setFont('helvetica', 'bold');
+    documentoPdf.setFontSize(5.8);
+    documentoPdf.text(`PIN de consulta: ${datos.portal_pin}`, qrCentroX, 55, { align: 'center' });
+    coordenadaY = 64;
+  }
   const iniciarPagina = () => {
     documentoPdf.addPage([ANCHO_ETIQUETA, ALTO_ETIQUETA], 'portrait');
     dibujarCabecera(true);
@@ -217,10 +346,14 @@ export async function crearPdfComprobante(datos) {
     ['Funcionario / quién recibe', datos.usuario_recibe || 'No registrado'],
     ['Remitente', `${datos.remitente_nombre || 'No registrado'} (${datos.remitente_documento || 'N/A'})`],
   ];
-  camposDetalle.forEach(([etiqueta, valor]) => escribirCampo(etiqueta, valor));
+  const interlineadoDetalle = ALTURA_LINEA;
+  camposDetalle.forEach(([etiqueta, valor]) => escribirCampo(etiqueta, valor, {
+    interlineado: interlineadoDetalle,
+  }));
   coordenadaY += 2;
   escribirCampo('Asunto del trámite', datos.asunto_documento || 'Sin asunto registrado', {
     tamano: 7.2,
+    interlineado: interlineadoDetalle,
     valorDebajo: true,
   });
 

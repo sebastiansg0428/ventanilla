@@ -262,6 +262,10 @@ function FormularioRadicacion({ usuario }) {
         remitente_documento: datosFormulario.get("remitente_documento"),
         asunto_documento: datosFormulario.get("asunto_documento"),
         fecha_hora: resultado.fecha_hora_recepcion_legible,
+        portal_pin: resultado.portal_pin || "",
+        portal_url: resultado.portal_pin
+          ? new URL(`consultar.html?radicado=${encodeURIComponent(resultado.radicado)}`, window.location.href).href
+          : "",
       };
       setDatosComprobante(comprobante);
       intentoRadicacion.current = null;

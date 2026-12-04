@@ -176,6 +176,9 @@ describe("consulta de radicados React", () => {
           total_aprobados: 0, umbral_reiteracion: 3, dependencias_visitadas_ids: [],
         } });
       }
+      if (ruta.startsWith("/api/public/portal/reimpresion/")) {
+        return respuestaJson({ success: true, portal_pin: "12345678" });
+      }
       if (/^\/api\/radicados\/[^/]+\/historial(?:\?|$)/.test(ruta)) {
         return respuestaJson({ success: true, historial: [], siguiente_cursor: null });
       }
@@ -963,6 +966,7 @@ describe("consulta de radicados React", () => {
     const boton = within(fila).getByRole("button", { name: "Ver comprobante" });
     fireEvent.click(boton);
     fireEvent.click(boton);
+    await waitFor(() => expect(crearPdfComprobante).toHaveBeenCalledTimes(1));
     expect(boton.disabled).toBe(true);
     expect(crearPdfComprobante).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Generando comprobante…")).toBeTruthy();
@@ -976,6 +980,52 @@ describe("consulta de radicados React", () => {
     expect(solicitarApi.mock.calls.filter(([ruta, opciones]) => ruta === "/api/radicados" && opciones?.method === "POST")).toHaveLength(0);
   });
 
+  it("recupera el mismo PIN para reimprimir un comprobante externo sin crear otro radicado", async () => {
+    const radicados = crearRadicados();
+    const base = solicitarApi.getMockImplementation();
+    solicitarApi.mockImplementation((ruta, opciones) => ruta.startsWith("/api/radicados?")
+      ? Promise.resolve(paginaRadicados(radicados, ruta)) : base(ruta, opciones));
+    const output = vi.fn(() => new Blob(["PDF"], { type: "application/pdf" }));
+    crearPdfComprobante.mockResolvedValue({ output });
+    simularUrlsBlob("blob:reimpresion");
+    await abrirConsulta();
+    prepararDialogos();
+    const fila = screen.getByText("RAD-001", { selector: "button" }).closest("tr");
+    await act(async () => fireEvent.click(within(fila).getByRole("button", { name: "Ver comprobante" })));
+    expect(solicitarApi).toHaveBeenCalledWith("/api/public/portal/reimpresion/RAD-001");
+    expect(crearPdfComprobante).toHaveBeenCalledWith(expect.objectContaining({
+      portal_pin: "12345678",
+      portal_url: expect.stringContaining("consultar.html?radicado=RAD-001"),
+    }));
+    expect(output).toHaveBeenCalledWith("blob");
+    expect(solicitarApi.mock.calls.filter(([ruta]) => ruta === "/api/radicados").length).toBe(0);
+  });
+
+  it("mantiene el comprobante interno y explica cuando un externo antiguo no tiene PIN cifrado", async () => {
+    const alertar = simularAlerta();
+    const radicados = crearRadicados();
+    const base = solicitarApi.getMockImplementation();
+    solicitarApi.mockImplementation((ruta, opciones) => {
+      if (ruta.startsWith("/api/radicados?")) return Promise.resolve(paginaRadicados(radicados, ruta));
+      if (ruta.startsWith("/api/public/portal/reimpresion/")) {
+        const error = new Error("Este radicado fue creado antes de habilitar la reimpresion segura; usa su comprobante inicial.");
+        error.status = 409;
+        throw error;
+      }
+      return base(ruta, opciones);
+    });
+    const output = vi.fn(() => new Blob(["PDF"], { type: "application/pdf" }));
+    crearPdfComprobante.mockResolvedValue({ output });
+    simularUrlsBlob("blob:legado");
+    await abrirConsulta();
+    prepararDialogos();
+    const fila = screen.getByText("RAD-001", { selector: "button" }).closest("tr");
+    await act(async () => fireEvent.click(within(fila).getByRole("button", { name: "Ver comprobante" })));
+    expect(crearPdfComprobante).toHaveBeenCalledWith(expect.not.objectContaining({ portal_pin: expect.anything() }));
+    expect(alertar).toHaveBeenCalledWith(expect.stringContaining("sin QR ni PIN"));
+    expect(output).toHaveBeenCalledWith("blob");
+  });
+
   it("ignora un PDF que termina de generarse después de desmontar Consulta", async () => {
     let terminar;
     crearPdfComprobante.mockReset().mockImplementation(() => new Promise(resolve => { terminar = resolve; }));
@@ -984,6 +1034,7 @@ describe("consulta de radicados React", () => {
     const vista = render(<PaginaConsultaRadicados />);
     const fila = (await screen.findByText("RAD-001", { selector: "button" })).closest("tr");
     fireEvent.click(within(fila).getByRole("button", { name: "Ver comprobante" }));
+    await waitFor(() => expect(terminar).toBeTypeOf("function"));
     vista.unmount();
     terminar({ output });
     await Promise.resolve();
