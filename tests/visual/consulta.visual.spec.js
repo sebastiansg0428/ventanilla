@@ -245,16 +245,42 @@ test("portal ciudadano muestra hitos, respuesta y acuse sin desborde", async ({ 
     contentType: "application/json",
     body: JSON.stringify({ success: true, token: "a".repeat(64), expira_en: "2026-12-03T20:00:00.000Z", estado }),
   }));
+  await page.route("**/api/public/portal/acuse", route => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({
+      success: true,
+      estado: {
+        ...estado,
+        estado: "Entregado",
+        hitos: estado.hitos.map(hito => hito.codigo === "entregado"
+          ? { ...hito, estado: "completado", fecha: "2026-12-03 16:00:00.000000" }
+          : hito),
+      },
+      acuse: { id: 1 },
+    }),
+  }));
+  await page.route("**/api/public/portal/respuesta/9", route => route.fulfill({
+    status: 200,
+    contentType: "application/pdf",
+    body: Buffer.from("%PDF-1.4\n% prueba visual\n"),
+  }));
   await page.goto("/consultar.html?radicado=RAD-20261203-0001");
   await page.getByLabel("PIN de consulta").fill("12345678");
   await page.getByRole("button", { name: "Consultar estado" }).click();
   await expect(page.getByRole("heading", { name: "RAD-20261203-0001" })).toBeVisible();
   await expect(page.getByText("Radicado recibido")).toBeVisible();
   await expect(page.getByText("Respuesta emitida")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Descargar PDF de respuesta" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Confirmar recepción digital" })).toBeDisabled();
+  const descargar = page.getByRole("button", { name: "Confirmar y descargar PDF" });
+  await expect(descargar).toBeVisible();
+  await expect(page.getByText("Después de marcar la casilla, pulsa «Confirmar y descargar PDF» en el documento que deseas abrir.")).toBeVisible();
+  await expect(page.getByLabel("Confirmo que recibí la respuesta.")).not.toBeChecked();
   await page.getByLabel("Confirmo que recibí la respuesta.").check();
-  await expect(page.getByRole("button", { name: "Confirmar recepción digital" })).toBeEnabled();
+  await expect(descargar).toBeEnabled();
+  const descarga = page.waitForEvent("download");
+  await descargar.click();
+  const archivo = await descarga;
+  expect(archivo.suggestedFilename()).toBe("respuesta-ciudadana.pdf");
   await assertWithinViewport(page, page.locator(".portal-ciudadano-resultado"));
   await assertNoHorizontalOverflow(page);
 });

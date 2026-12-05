@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PortalCiudadano } from "../../src/paginas/PortalCiudadano.jsx";
 import { solicitarApi } from "../../src/servicios/api.js";
 
@@ -36,6 +36,16 @@ beforeEach(() => {
   window.history.pushState({}, "", "/consultar.html?radicado=RAD-20261203-0001");
   sessionStorage.clear();
   solicitarApi.mockReset();
+});
+
+let clicEnlaceDescarga;
+
+beforeEach(() => {
+  clicEnlaceDescarga = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+});
+
+afterEach(() => {
+  clicEnlaceDescarga?.mockRestore();
 });
 
 describe("PortalCiudadano", () => {
@@ -247,6 +257,7 @@ describe("PortalCiudadano", () => {
       "/api/public/portal/respuesta/9",
     ]);
     expect(crearUrl).toHaveBeenCalled();
+    expect(clicEnlaceDescarga).toHaveBeenCalledTimes(1);
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(liberarUrl).toHaveBeenCalledWith("blob:respuesta");
   });
@@ -274,6 +285,7 @@ describe("PortalCiudadano", () => {
     const claves = solicitarApi.mock.calls.filter(([ruta]) => ruta === "/api/public/portal/acuse").map(([, opciones]) => opciones.headers["Idempotency-Key"]);
     expect(claves).toEqual([primeraClave, primeraClave]);
     expect(solicitarApi.mock.calls.some(([ruta]) => ruta === "/api/public/portal/respuesta/9")).toBe(true);
+    expect(clicEnlaceDescarga).toHaveBeenCalledTimes(1);
   });
 
   it("descarga directamente si el radicado ya está entregado", async () => {
@@ -287,6 +299,7 @@ describe("PortalCiudadano", () => {
     fireEvent.click(within(documento.closest("li")).getByRole("button", { name: "Descargar PDF de respuesta" }));
     await waitFor(() => expect(solicitarApi).toHaveBeenCalledWith("/api/public/portal/respuesta/9", expect.anything()));
     expect(solicitarApi.mock.calls.some(([ruta]) => ruta === "/api/public/portal/acuse")).toBe(false);
+    expect(clicEnlaceDescarga).toHaveBeenCalledTimes(1);
   });
 
   it("convierte la fecha UTC de Entregado a la hora local de Bogotá", async () => {
