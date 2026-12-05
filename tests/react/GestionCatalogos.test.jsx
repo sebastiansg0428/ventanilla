@@ -167,6 +167,14 @@ describe("gestión de catálogos React", () => {
     const tramiteFila = screen.getByRole("cell", { name: "Petición general" }).closest("tr");
     expect(etiquetas(tramiteFila)).toEqual(["Nombre", "Código", "Categoría", "Término vigente", "Estado", "Acciones"]);
     expect(within(tramiteFila).getAllByRole("button", { name: "Editar" })).toHaveLength(1);
+    expect(
+      Array.from(
+        tramiteFila.querySelectorAll(
+          ".catalog-code-badge, .catalog-category-badge, .catalog-term-badge, .catalog-status",
+        ),
+        (nodo) => nodo.classList.contains("tabla-etiqueta-consulta"),
+      ),
+    ).toEqual([true, true, true, true]);
     fireEvent.click(within(tramiteFila).getByRole("button", { name: "Actualizar plazo" }));
     const historial = await screen.findByRole("table", { name: "Términos legales" });
     const panelTermino = screen.getByRole("region", { name: "Historial de términos legales" })
@@ -283,6 +291,8 @@ describe("gestión de catálogos React", () => {
     const user = userEvent.setup({ delay: null });
     render(<PaginaGestionCatalogos />);
     await screen.findByText("Planeación");
+    expect(screen.queryByRole("heading", { level: 2, name: "Nueva dependencia" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: /Nueva dependencia/ }));
     expect(screen.getByRole("heading", { level: 2, name: "Nueva dependencia" })).toBeTruthy();
     expect(screen.getByText("Nuevo registro")).toBeTruthy();
     expect(screen.getByText("Administra las dependencias disponibles para recibir y tramitar documentos.")).toBeTruthy();
@@ -317,6 +327,7 @@ describe("gestión de catálogos React", () => {
     render(<PaginaGestionCatalogos />);
     await screen.findByText("Planeación");
     await user.click(screen.getByRole("tab", { name: "Tipos de trámite" }));
+    await user.click(screen.getByRole("button", { name: /Nuevo tipo de trámite/ }));
 
     expect(screen.getByRole("heading", { level: 2, name: "Nuevo tipo de trámite" })).toBeTruthy();
     expect(screen.getByText("Datos básicos")).toBeTruthy();
@@ -327,9 +338,7 @@ describe("gestión de catálogos React", () => {
     ).toBeTruthy();
 
     await pegarTexto(user, screen.getByLabelText("Nombre *"), "Petición consulta");
-    expect(screen.getByLabelText("Código técnico *").value).toBe(
-      "peticion_consulta",
-    );
+    expect(screen.queryByLabelText("Código técnico *")).toBeNull();
     await user.selectOptions(
       screen.getByLabelText("Categoría general *"),
       "consulta",
@@ -373,23 +382,16 @@ describe("gestión de catálogos React", () => {
     expect(await screen.findByText("Trámite creado.")).toBeTruthy();
   });
 
-  it("conserva el código manual al seguir cambiando el nombre", async () => {
+  it("genera el código técnico sin mostrarlo en el formulario", async () => {
     const user = userEvent.setup({ delay: null });
     render(<PaginaGestionCatalogos />);
     await screen.findByText("Planeación");
     await user.click(screen.getByRole("tab", { name: "Tipos de trámite" }));
+    await user.click(screen.getByRole("button", { name: /Nuevo tipo de trámite/ }));
 
     const campoNombre = screen.getByLabelText("Nombre *");
-    const campoCodigo = screen.getByLabelText("Código técnico *");
     await user.type(campoNombre, "Acción de tutela");
-    expect(campoCodigo.value).toBe("accion_de_tutela");
-
-    await user.clear(campoCodigo);
-    await user.type(campoCodigo, "tutela_especial");
-    await user.clear(campoNombre);
-    await user.type(campoNombre, "Acción constitucional");
-
-    expect(campoCodigo.value).toBe("tutela_especial");
+    expect(screen.queryByLabelText("Código técnico *")).toBeNull();
     const categoria = screen.getByLabelText("Categoría general *");
     expect(categoria.tagName).toBe("SELECT");
     expect(
@@ -406,11 +408,10 @@ describe("gestión de catálogos React", () => {
     await user.click(
       within(row).getByRole("button", { name: "Editar" }),
     );
-    const campoCodigo = screen.getByLabelText("Código técnico *");
     const drawer = screen.getByRole("dialog", { name: "Editar tipo de trámite" });
     expect(drawer.classList.contains("catalog-edit-drawer")).toBe(true);
     expect(within(drawer).queryByRole("button", { name: "Cerrar edición" })).toBeNull();
-    expect(campoCodigo.value).toBe("peticion_general");
+    expect(within(drawer).queryByLabelText("Código técnico *")).toBeNull();
     expect(screen.getByText("Edición de catálogo")).toBeTruthy();
     await waitFor(() => expect(document.activeElement).toBe(
       within(drawer).getByRole("heading", { name: "Editar tipo de trámite" }),
@@ -444,6 +445,7 @@ describe("gestión de catálogos React", () => {
     render(<PaginaGestionCatalogos />);
     await screen.findByRole("cell", { name: "Planeación" });
     await user.click(screen.getByRole("tab", { name: "Tipos de trámite" }));
+    await user.click(screen.getByRole("button", { name: /Nuevo tipo de trámite/ }));
     const nombre = screen.getByLabelText("Nombre *");
     await user.click(nombre);
     await user.paste("Informativo nuevo");
@@ -460,6 +462,44 @@ describe("gestión de catálogos React", () => {
         categoria_general: "peticion_general", requiere_respuesta: false,
       });
     });
+  });
+
+  it("abre y cierra el formulario nuevo con estado ARIA, foco y Escape", async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<PaginaGestionCatalogos />);
+    await screen.findByText("Planeación");
+    await user.click(screen.getByRole("tab", { name: "Tipos de trámite" }));
+
+    const trigger = screen.getByRole("button", { name: /Nuevo tipo de trámite/ });
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    await user.click(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    const titulo = screen.getByRole("heading", {
+      level: 2,
+      name: "Nuevo tipo de trámite",
+    });
+    await waitFor(() => expect(document.activeElement).toBe(titulo));
+
+    await user.keyboard("{Escape}");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("heading", { name: "Nuevo tipo de trámite" })).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("mantiene un solo editor activo al pasar de creación a edición", async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<PaginaGestionCatalogos />);
+    await screen.findByText("Planeación");
+    await user.click(screen.getByRole("tab", { name: "Tipos de trámite" }));
+    await user.click(screen.getByRole("button", { name: /Nuevo tipo de trámite/ }));
+
+    const fila = within(screen.getByRole("table")).getAllByRole("row")[1];
+    await user.click(within(fila).getByRole("button", { name: "Editar" }));
+
+    const drawer = await screen.findByRole("dialog", { name: "Editar tipo de trámite" });
+    expect(drawer).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Nuevo tipo de trámite/ })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Nuevo tipo de trámite" })).toBeNull();
   });
 
   it("inactiva la dependencia vía baja lógica y refleja el estado confirmado", async () => {
@@ -513,7 +553,7 @@ describe("gestión de catálogos React", () => {
           body: JSON.stringify({ nombre: "Planeación actualizada" }),
         }),
       );
-      expect(screen.getByRole("button", { name: "Crear" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: /Nueva dependencia/ })).toBeTruthy();
     });
     expect(screen.queryByRole("dialog", { name: "Editar dependencia" })).toBeNull();
     expect(

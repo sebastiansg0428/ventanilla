@@ -15,7 +15,7 @@ tarea documental independiente.
 
 | ID | Spec | Estado | Observación |
 | --- | --- | --- | --- |
-| FEAT-030 | [Rediseño de la interfaz de catálogos](030-redisenio-catalogos.md) | completed | |
+| FEAT-030 | [Rediseño de la interfaz de catálogos](030-redisenio-catalogos.md) | implementing | |
 | FEAT-031 | [Comprobante PDF para etiqueta DigitalPOS DIG-2406T Pro](031-comprobante-etiqueta-digitalpos.md) | implementing | |
 | FEAT-TRAZABILIDAD-ENTREGA-FINAL | [Trazabilidad clara de la entrega final](035-trazabilidad-entrega-final.md) | completed | |
 | 038 | [Bandeja de radicados internos enviados](038-bandeja-internas-enviadas.md) | completed | legacy |

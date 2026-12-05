@@ -43,6 +43,54 @@
   border-bottom: 0;
 }
 
+@media (min-width: 768px) {
+  .catalog-term-panel .table-card {
+    border-color: #dbe5ef;
+    box-shadow: 0 6px 18px rgb(15 42 76 / 4%);
+  }
+
+  .catalog-term-panel #tabla-terminos-legales {
+    min-width: 60rem;
+    table-layout: fixed;
+  }
+
+  .catalog-term-panel #tabla-terminos-legales th {
+    background: #f8fafc;
+    color: #334155;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+
+  .catalog-term-panel #tabla-terminos-legales :is(th, td):nth-child(1) {
+    width: 8%;
+  }
+
+  .catalog-term-panel #tabla-terminos-legales :is(th, td):nth-child(2) {
+    width: 13%;
+  }
+
+  .catalog-term-panel #tabla-terminos-legales :is(th, td):nth-child(3) {
+    width: 48%;
+  }
+
+  .catalog-term-panel #tabla-terminos-legales :is(th, td):nth-child(4),
+  .catalog-term-panel #tabla-terminos-legales :is(th, td):nth-child(5) {
+    width: 15.5%;
+  }
+
+  .catalog-term-panel #tabla-terminos-legales td:nth-child(1),
+  .catalog-term-panel #tabla-terminos-legales td:nth-child(2),
+  .catalog-term-panel #tabla-terminos-legales td:nth-child(4),
+  .catalog-term-panel #tabla-terminos-legales td:nth-child(5) {
+    overflow-wrap: normal;
+    white-space: nowrap;
+  }
+
+  .catalog-term-panel #tabla-terminos-legales td:nth-child(3) {
+    overflow-wrap: anywhere;
+  }
+}
+
 @media (max-width: 640px) {
   .catalog-term-panel .users-table-toolbar {
     flex-direction: column;

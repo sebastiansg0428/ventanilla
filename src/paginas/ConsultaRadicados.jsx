@@ -1886,13 +1886,13 @@ function VistaConsultaRadicados({ usuario }) {
                         </CeldaAdaptable>
                         <CeldaAdaptable etiqueta="Estado">
                           {radicado.global_agrupado ? (
-                            <span className="estado-global" aria-label={`Estado global de ${radicado.numero_radicado}`}>
+                              <span className="estado-global tabla-etiqueta-consulta" aria-label={`Estado global de ${radicado.numero_radicado}`}>
                               {radicado.resumen_global?.estado_global || radicado.estado || "Pendiente"}
                             </span>
                           ) : esFinal(radicado) &&
                           !guardandoEstados[claveEstado(radicado)] ? (
                             <span
-                              className="estado-final"
+                              className="estado-final tabla-etiqueta-consulta"
                               aria-label={`Estado de ${radicado.numero_radicado}: ${radicado.estado}`}
                             >
                               {radicado.estado}

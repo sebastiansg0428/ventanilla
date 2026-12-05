@@ -1,7 +1,7 @@
 ---
 id: FEAT-030
 title: Rediseño de la interfaz de catálogos
-status: completed
+status: implementing
 risk: medium
 repositories:
   - backend
@@ -52,6 +52,19 @@ las reglas de negocio actuales.
   adicional.
 - El editor distingue visualmente entre creación y edición mediante un texto de
   estado, un título específico del catálogo y una descripción contextual.
+- El formulario de creación inicia cerrado y se abre mediante un control con
+  `aria-expanded` y `aria-controls`; el formulario de edición se abre
+  automáticamente al seleccionar `Editar`.
+- El formulario nuevo puede cerrarse con su control de cierre o con `Escape`;
+  al cerrar o cancelar se limpian sus datos y el foco vuelve al control que lo
+  abrió.
+- Solo puede existir un editor activo: al editar se cierra el formulario nuevo
+  y al crear no se mantiene un editor de edición abierto.
+- El código técnico no se solicita en la interfaz: al crear se genera a partir
+  del nombre y al editar se conserva el código existente en el payload.
+- La tabla presenta códigos y categorías como etiquetas visuales, evita cortes
+  innecesarios en los códigos y describe los plazos con unidades completas,
+  como `1 día calendario` o `10 días hábiles`.
 - El formulario de tipos de trámite presenta las secciones `Datos básicos`,
   `Clasificación y respuesta` y `Plazo legal inicial`, con títulos semánticos y
   descripciones legibles en escritorio y móvil.
@@ -83,6 +96,8 @@ recibidos; no exponen tokens, secretos ni datos adicionales.
 - Los formularios conservan validación HTML, mensajes de estado y bloqueo de
   acciones mientras hay una operación en proceso.
 - Las pestañas conservan roles ARIA y la navegación por teclado.
+- El acordeón del formulario conserva foco visible, nombre accesible, cierre
+  por teclado y retorno de foco al disparador.
 - La búsqueda tiene etiqueta accesible, permite limpiar el criterio y anuncia
   el número de resultados.
 - Las tablas conservan el modo de desplazamiento intermedio y la presentación
@@ -139,6 +154,24 @@ queda enfocado y la página no realiza un segundo salto.
 catálogo`), un título específico (`Nueva`, `Nuevo` o `Editar`) y secciones con
 encabezados accesibles sin desbordamiento horizontal.
 
+## Escenario 3c: formulario plegable y código automático
+
+**Dado que** el administrador está en el catálogo de tipos de trámite
+
+**Cuando** pulsa `Nuevo tipo de trámite`
+
+**Entonces** se abre el formulario, el control actualiza `aria-expanded`, el
+foco pasa al título y el campo de código técnico no se muestra.
+
+**Cuando** escribe el nombre y guarda un trámite nuevo
+
+**Entonces** el frontend envía un código técnico generado automáticamente.
+
+**Cuando** edita un trámite existente
+
+**Entonces** el formulario se abre automáticamente, no muestra el código técnico
+y conserva el código existente al guardar los cambios.
+
 ## Escenario 4: responsive y accesibilidad
 
 **Dado que** la pantalla se usa con teclado o en un viewport móvil
@@ -161,14 +194,12 @@ No hay migración ni despliegue de backend. El rollback consiste en revertir los
 cambios de `GestionCatalogos.jsx`, `css/style.css` y sus pruebas; los contratos
 y datos permanecen intactos.
 
-# Revisión visual aprobada
+# Revisión visual pendiente
 
-Se validó con rol Administrador la pantalla de catálogos, sus pestañas de
-Dependencias y Tipos de trámite, contadores, encabezado, búsqueda, estados,
-formularios, tablas y editor de términos. También se revisaron 320, 375 y
-440 px, escritorio, navegación por teclado, foco visible y la comprobación
-`clientWidth`/`scrollWidth`, sin regresiones visuales ni desbordamiento
-horizontal.
+La implementación automatizada está cubierta por las pruebas React, pero queda
+pendiente la revisión manual del acordeón en 320, 375 y 440 px, escritorio,
+navegación por teclado, foco visible y la comprobación
+`clientWidth`/`scrollWidth`.
 
 # Trazabilidad
 

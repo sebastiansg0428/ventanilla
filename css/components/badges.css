@@ -1,1 +1,6 @@
-/* Reservado para la extracción gradual de badges y estados. */
+/* Tipografía compartida para estados y etiquetas de tablas. */
+.tabla-etiqueta-consulta {
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 600;
+}

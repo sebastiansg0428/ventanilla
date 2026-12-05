@@ -27,6 +27,9 @@ const TIPOS_TRAMITE = [
     codigo: "peticion_general",
     nombre: "Petición general",
     categoria_general: "peticion_general",
+    termino_legal_id: 22,
+    dias: 15,
+    tipo_dias: "habiles",
     requiere_respuesta: true,
     activo: 1,
     orden: 1,
@@ -162,7 +165,17 @@ export async function mockApi(page, {
       return jsonResponse(route, { success: true, tipo_tramite: TIPOS_TRAMITE[0] });
     }
     if (path === "/api/terminos-legales") {
-      return jsonResponse(route, { success: true, terminos_legales: [] });
+      return jsonResponse(route, {
+        success: true,
+        terminos_legales: [{
+          id: 22,
+          dias: 15,
+          tipo_dias: "habiles",
+          fundamento_legal: "Artículo 30 de la Ley 1755 de 2015.",
+          vigente_desde: "2026-10-19",
+          vigente_hasta: null,
+        }],
+      });
     }
     if (path === "/api/usuarios") {
       return jsonResponse(route, {

@@ -48,6 +48,18 @@ function estaActivo(registro) {
   return Number(registro.activo) === 1;
 }
 
+function etiquetaTipoDias(tipoDias, plural = false) {
+  if (tipoDias === "calendario") {
+    return plural ? "días calendario" : "día calendario";
+  }
+  return plural ? "días hábiles" : "día hábil";
+}
+
+function formatearPlazo(dias, tipoDias) {
+  const cantidad = Number(dias);
+  return `${dias} ${cantidad === 1 ? etiquetaTipoDias(tipoDias) : etiquetaTipoDias(tipoDias, true)}`;
+}
+
 function normalizarBusqueda(valor) {
   return String(valor ?? "")
     .normalize("NFD")
@@ -89,6 +101,7 @@ function GestionCatalogos({ usuario }) {
   const editorCatalogoRef = useRef(null);
   const dialogoCatalogoRef = useRef(null);
   const tituloCatalogoRef = useRef(null);
+  const formularioNuevoTriggerRef = useRef(null);
   const terminoPanelRef = useRef(null);
   const tituloTerminoRef = useRef(null);
   const catalogoResultadosRef = useRef(null);
@@ -106,7 +119,7 @@ function GestionCatalogos({ usuario }) {
     FORMULARIO_TRAMITE_VACIO,
   );
   const [registroEnEdicion, setRegistroEnEdicion] = useState(null);
-  const [codigoTramiteEditado, setCodigoTramiteEditado] = useState(false);
+  const [formularioNuevoAbierto, setFormularioNuevoAbierto] = useState(false);
   const [tramiteTerminoNuevo, setTramiteTerminoNuevo] = useState(null);
   const [formularioTermino, setFormularioTermino] = useState({
     dias: "",
@@ -195,6 +208,15 @@ function GestionCatalogos({ usuario }) {
     return undefined;
   }, [tramiteTerminoNuevo?.id]);
 
+  useEffect(() => {
+    if (
+      formularioNuevoAbierto &&
+      !registroEnEdicion
+    ) {
+      tituloCatalogoRef.current?.focus({ preventScroll: true });
+    }
+  }, [catalogoActual, formularioNuevoAbierto, registroEnEdicion]);
+
   async function cargarTerminos(tipoTramiteId) {
     try {
       const respuesta = await solicitarApi(
@@ -221,7 +243,7 @@ function GestionCatalogos({ usuario }) {
     setRegistroEnEdicion(null);
     setCargandoEdicion(false);
     setEditorListo(false);
-    setCodigoTramiteEditado(false);
+    setFormularioNuevoAbierto(false);
     setFormularioDependencia(FORMULARIO_DEPENDENCIA_VACIO);
     setFormularioTramite(FORMULARIO_TRAMITE_VACIO);
     setMensaje({ texto: "", tono: "" });
@@ -234,6 +256,17 @@ function GestionCatalogos({ usuario }) {
     setTramiteTerminoNuevo(null);
   }
 
+  function cerrarFormularioNuevo() {
+    if (enProceso) return;
+    limpiarFormulario();
+    formularioNuevoTriggerRef.current?.focus({ preventScroll: true });
+  }
+
+  function abrirFormularioNuevo() {
+    limpiarFormulario();
+    setFormularioNuevoAbierto(true);
+  }
+
   async function editarRegistro(id, origen) {
     const esDependencia = catalogoActual === CATALOGO_DEPENDENCIAS;
     const ruta = esDependencia
@@ -242,13 +275,13 @@ function GestionCatalogos({ usuario }) {
     const solicitud = solicitudEdicionRef.current + 1;
     solicitudEdicionRef.current = solicitud;
     origenEdicionRef.current = origen;
+    setFormularioNuevoAbierto(false);
     setRegistroEnEdicion({ id });
     setCargandoEdicion(true);
     setEditorListo(false);
     if (esDependencia) {
       setFormularioDependencia(FORMULARIO_DEPENDENCIA_VACIO);
     } else {
-      setCodigoTramiteEditado(true);
       setFormularioTramite(FORMULARIO_TRAMITE_VACIO);
     }
     setMensaje({ texto: "", tono: "" });
@@ -267,7 +300,6 @@ function GestionCatalogos({ usuario }) {
       if (esDependencia) {
         setFormularioDependencia({ nombre: registro.nombre || "" });
       } else {
-        setCodigoTramiteEditado(true);
         setFormularioTramite({
           ...FORMULARIO_TRAMITE_VACIO,
           codigo: registro.codigo || "",
@@ -303,11 +335,14 @@ function GestionCatalogos({ usuario }) {
         ? `/api/tipos-tramite/${id}`
         : "/api/tipos-tramite";
     const metodo = id ? "PUT" : "POST";
+    const codigoTramite = id
+      ? formularioTramite.codigo.trim()
+      : generarCodigoTramite(formularioTramite.nombre);
     const datos = esDependencia
       ? { nombre: formularioDependencia.nombre.trim() }
       : id
         ? {
-            codigo: formularioTramite.codigo.trim(),
+            codigo: codigoTramite,
             nombre: formularioTramite.nombre.trim(),
             categoria_general: formularioTramite.categoria_general.trim(),
             requiere_respuesta: formularioTramite.requiere_respuesta,
@@ -316,7 +351,7 @@ function GestionCatalogos({ usuario }) {
               : {}),
           }
         : {
-            codigo: formularioTramite.codigo.trim(),
+            codigo: codigoTramite,
             nombre: formularioTramite.nombre.trim(),
             categoria_general: formularioTramite.categoria_general.trim(),
             requiere_respuesta: formularioTramite.requiere_respuesta,
@@ -349,7 +384,7 @@ function GestionCatalogos({ usuario }) {
         tono: "success",
       });
       setRegistroEnEdicion(null);
-      setCodigoTramiteEditado(false);
+      setFormularioNuevoAbierto(false);
       setFormularioDependencia(FORMULARIO_DEPENDENCIA_VACIO);
       setFormularioTramite(FORMULARIO_TRAMITE_VACIO);
       await cargarCatalogos();
@@ -460,6 +495,7 @@ function GestionCatalogos({ usuario }) {
     ? "Administra las dependencias disponibles para recibir y tramitar documentos."
     : "Define cómo se clasifican y gestionan las solicitudes.";
   const EditorContenedor = editando ? "dialog" : "section";
+  const editorAbierto = editando || formularioNuevoAbierto;
 
   return (
     <div className="app-page">
@@ -527,16 +563,43 @@ function GestionCatalogos({ usuario }) {
             </button>
           </div>
 
+          {!editando && (
+            <div className="catalog-editor-trigger">
+              <button
+                ref={formularioNuevoTriggerRef}
+                type="button"
+                className="catalog-editor-trigger__button"
+                aria-expanded={editorAbierto}
+                aria-controls="catalogo-editor-panel"
+                onClick={abrirFormularioNuevo}
+                disabled={enProceso}
+              >
+                <span className="catalog-editor-trigger__icon" aria-hidden="true">+</span>
+                <span>
+                  <strong>{tituloEditor}</strong>
+                  <small>Abre el formulario para registrar un nuevo elemento.</small>
+                </span>
+              </button>
+            </div>
+          )}
+
           <EditorContenedor
             ref={editando ? dialogoCatalogoRef : editorCatalogoRef}
+            id="catalogo-editor-panel"
             className={editando ? "catalog-edit-drawer" : "catalog-editor-panel"}
             aria-labelledby="catalogo-formulario-titulo"
+            hidden={!editorAbierto}
             onCancel={editando ? (evento) => {
               evento.preventDefault();
               if (!enProceso) limpiarFormulario();
             } : undefined}
-            onKeyDown={editando ? (evento) => {
-              if (evento.key !== "Tab") return;
+            onKeyDown={(evento) => {
+              if (!editando && evento.key === "Escape") {
+                evento.preventDefault();
+                cerrarFormularioNuevo();
+                return;
+              }
+              if (!editando || evento.key !== "Tab") return;
               const controles = Array.from(dialogoCatalogoRef.current.querySelectorAll("button, input, select, textarea"))
                 .filter((control) => !control.matches(":disabled") && control.tabIndex >= 0);
               const primero = controles[0];
@@ -551,7 +614,7 @@ function GestionCatalogos({ usuario }) {
                 evento.preventDefault();
                 primero?.focus();
               }
-            } : undefined}
+            }}
           >
             <div className="catalog-panel-heading">
               <div className="catalog-panel-heading__content">
@@ -559,22 +622,30 @@ function GestionCatalogos({ usuario }) {
                   {editando ? "Edición de catálogo" : "Nuevo registro"}
                 </p>
                 <h2
-                  ref={editando ? tituloCatalogoRef : undefined}
+                  ref={tituloCatalogoRef}
                   id="catalogo-formulario-titulo"
-                  tabIndex={editando ? -1 : undefined}
+                  tabIndex={-1}
                 >
                   {tituloEditor}
                 </h2>
                 <p className="catalog-panel-description">{descripcionEditor}</p>
               </div>
               {!editando && (
-                <span className="catalog-panel-icon" aria-hidden="true">+</span>
+                <button
+                  type="button"
+                  className="catalog-panel-close"
+                  aria-label="Cerrar formulario"
+                  onClick={cerrarFormularioNuevo}
+                  disabled={enProceso}
+                >
+                  <span aria-hidden="true">×</span>
+                </button>
               )}
             </div>
             {editando && cargandoEdicion && <p role="status">Cargando datos para editar…</p>}
             {(!editando || editorListo) && <form
               ref={formularioCatalogoRef}
-              className="auth-form auth-form--grid catalog-form"
+              className="auth-form auth-form--grid catalog-form catalog-editor-form"
               onSubmit={guardarRegistro}
             >
             {catalogoActual === CATALOGO_DEPENDENCIAS ? (
@@ -595,37 +666,9 @@ function GestionCatalogos({ usuario }) {
               <>
                 <div className="catalog-form-section-heading catalog-form-section-heading--first auth-field--full">
                   <h3>Datos básicos</h3>
-                  <p>Define el nombre visible y el código interno del trámite.</p>
+                  <p>Define el nombre visible del trámite. El código técnico se genera automáticamente.</p>
                 </div>
-                <div className="auth-field">
-                  <label htmlFor="tramite-codigo">Código técnico *</label>
-                  <input
-                    id="tramite-codigo"
-                    value={formularioTramite.codigo}
-                    onChange={(evento) => {
-                      setCodigoTramiteEditado(true);
-                      setFormularioTramite((actual) => ({
-                        ...actual,
-                        codigo: evento.target.value,
-                      }));
-                    }}
-                    maxLength="60"
-                    minLength="2"
-                    pattern="[a-z0-9_]{2,60}"
-                    title="Usa de 2 a 60 caracteres: minúsculas sin tildes, números y guion bajo."
-                    placeholder="Ejemplo: accion_tutela"
-                    aria-describedby="tramite-codigo-ayuda"
-                    autoComplete="off"
-                    spellCheck="false"
-                    required
-                  />
-                  <small id="tramite-codigo-ayuda">
-                    Es un identificador para el sistema. Se completa a partir
-                    del nombre; si lo cambias, usa minúsculas, números y guion
-                    bajo.
-                  </small>
-                </div>
-                <div className="auth-field">
+                <div className="auth-field auth-field--full">
                   <label htmlFor="tramite-nombre">Nombre *</label>
                   <input
                     id="tramite-nombre"
@@ -636,9 +679,6 @@ function GestionCatalogos({ usuario }) {
                       setFormularioTramite((actual) => ({
                         ...actual,
                         nombre,
-                        ...(!registroEnEdicion && !codigoTramiteEditado
-                          ? { codigo: generarCodigoTramite(nombre) }
-                          : {}),
                       }));
                     }}
                     maxLength="150"
@@ -678,19 +718,26 @@ function GestionCatalogos({ usuario }) {
                     legal se define por separado.
                   </small>
                 </div>
-                <div className="auth-field auth-field--full">
+                <div className="auth-field auth-field--full catalog-response-option">
                   <label htmlFor="tramite-requiere-respuesta">
-                    <input id="tramite-requiere-respuesta" type="checkbox"
+                    <input
+                      id="tramite-requiere-respuesta"
+                      aria-describedby="tramite-respuesta-ayuda"
+                      type="checkbox"
                       checked={formularioTramite.requiere_respuesta}
                       onChange={(evento) => setFormularioTramite((actual) => ({
                         ...actual, requiere_respuesta: evento.target.checked,
                       }))} />
                     Requiere respuesta
-                  </label>
-                  <small>Aplica solo a futuras radicaciones. Si exige respuesta, debe tener un término vigente. Valida esta clasificación con el responsable documental.</small>
+                    </label>
+                  <small id="tramite-respuesta-ayuda">
+                    Aplica solo a futuras radicaciones. Si exige respuesta, debe
+                    tener un término vigente. Valida esta clasificación con el
+                    responsable documental.
+                  </small>
                 </div>
                 {editando ? (
-                  <div className="auth-field">
+                  <div className="auth-field auth-field--full catalog-advanced-field">
                     <label htmlFor="tramite-orden">Orden (opcional)</label>
                     <input
                       id="tramite-orden"
@@ -936,19 +983,31 @@ function GestionCatalogos({ usuario }) {
                           <CeldaAdaptable etiqueta="Nombre">{registro.nombre}</CeldaAdaptable>
                           {catalogoActual === CATALOGO_TRAMITES && (
                             <>
-                              <CeldaAdaptable etiqueta="Código">{registro.codigo || "—"}</CeldaAdaptable>
-                              <CeldaAdaptable etiqueta="Categoría">{registro.categoria_general || "—"}</CeldaAdaptable>
+                              <CeldaAdaptable etiqueta="Código">
+                                <span
+                                  className="catalog-code-badge tabla-etiqueta-consulta"
+                                  title={registro.codigo || undefined}
+                                >
+                                  {registro.codigo || "—"}
+                                </span>
+                              </CeldaAdaptable>
+                              <CeldaAdaptable etiqueta="Categoría">
+                                <span className="catalog-category-badge tabla-etiqueta-consulta">
+                                  {registro.categoria_general || "—"}
+                                </span>
+                              </CeldaAdaptable>
                               <CeldaAdaptable etiqueta="Término vigente">
                                 {registro.requiere_respuesta === 0 || registro.requiere_respuesta === false
-                                  ? "No requiere respuesta" : registro.termino_legal_id
-                                  ? `${registro.dias} ${registro.tipo_dias || "días"}`
-                                  : "Sin término vigente"}
+                                  ? <span className="catalog-term-badge catalog-term-badge--neutral tabla-etiqueta-consulta">No requiere respuesta</span>
+                                  : registro.termino_legal_id
+                                  ? <span className="catalog-term-badge tabla-etiqueta-consulta">{formatearPlazo(registro.dias, registro.tipo_dias)}</span>
+                                  : <span className="catalog-term-badge catalog-term-badge--missing tabla-etiqueta-consulta">Sin término vigente</span>}
                               </CeldaAdaptable>
                             </>
                           )}
                           <CeldaAdaptable etiqueta="Estado">
                             <span
-                              className={`catalog-status ${estaActivo(registro) ? "catalog-status--active" : "catalog-status--inactive"}`}
+                              className={`catalog-status tabla-etiqueta-consulta ${estaActivo(registro) ? "catalog-status--active" : "catalog-status--inactive"}`}
                             >
                               {estaActivo(registro) ? "Activo" : "Inactivo"}
                             </span>
