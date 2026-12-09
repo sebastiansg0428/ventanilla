@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { solicitarApi } from "../servicios/api";
-import { convertirFechaBogota } from "../servicios/fechas";
+import {
+  convertirFechaBogota,
+  formatearFechaHoraLocalBogota,
+  formatearFechaHoraUtcBogota,
+} from "../servicios/fechas";
 
 const RESULTADOS = { pendiente_de_envio: "Pendiente de envío", enviado: "Envío registrado",
   entrega_acreditada: "Entrega acreditada", intento_fallido: "Intento fallido" };
@@ -43,8 +47,12 @@ function registroValido(r) {
       (e.origen === undefined || ["legado", "documento_respuesta", "evidencia_adicional"].includes(e.origen)));
 }
 function fecha(valor) {
-  return new Intl.DateTimeFormat("es-CO", { timeZone: "America/Bogota", dateStyle: "medium", timeStyle: "short" })
-    .format(new Date(`${valor.replace(" ", "T")}Z`));
+  return formatearFechaHoraUtcBogota(valor);
+}
+function fechaEventoPortal(evento) {
+  return evento.tipo === "respuesta_registrada"
+    ? formatearFechaHoraLocalBogota(evento.ocurrido_en_utc)
+    : formatearFechaHoraUtcBogota(evento.ocurrido_en_utc);
 }
 async function confirmar(ruta, opciones) {
   const datos = await solicitarConTiempo(ruta, opciones, TIEMPOS_SOLICITUD.entrega,
@@ -233,7 +241,8 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
         if (datos.success !== true || !Array.isArray(datos.registros) || datos.registros.length > 25 ||
           !datos.registros.every(registroValido) || !RESULTADOS[datos.resumen] ||
           !Number.isSafeInteger(datos.total) || datos.total < 0 || datos.pagina !== pagina ||
-          datos.paginas !== Math.ceil(datos.total / 25)) throw new Error("Historial de entrega inválido.");
+          datos.paginas !== Math.ceil(datos.total / 25) ||
+          (datos.eventos_portal !== undefined && !Array.isArray(datos.eventos_portal))) throw new Error("Historial de entrega inválido.");
         if (vigente) {
           setHistorial(datos);
           if (pagina > Math.max(1, datos.paginas)) setPagina(Math.max(1, datos.paginas));
@@ -553,6 +562,21 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
             type="button" disabled={cerrado}
             onClick={e => { anularBoton.current = e.currentTarget; setAnularId(registro.id); setRegistrando(false); setMotivo(""); setError(""); }}>Anular registro {registro.id}</button>}
         </article>)}</div>}
+        {historial.eventos_portal?.length > 0 && <section className="entregas-historial entregas-historial--portal" aria-labelledby="entregas-portal-titulo">
+          <h4 id="entregas-portal-titulo">Trazabilidad del portal web</h4>
+          {historial.eventos_portal.map((evento, indice) => <article
+            key={`${evento.tipo}:${evento.ocurrido_en_utc}:${indice}`}
+            className="entregas-tarjeta entregas-tarjeta--portal">
+            <div className="entregas-tarjeta-cabecera">
+              <h5>{evento.titulo}</h5>
+              <span className="entregas-referencia">Portal web</span>
+            </div>
+            <dl className="traslados-datos">
+              <div><dt>Fecha</dt><dd>{fechaEventoPortal(evento)}</dd></div>
+              {evento.actor_nombre && <div><dt>Responsable</dt><dd>{evento.actor_nombre}{evento.actor_rol ? ` · ${evento.actor_rol}` : ""}</dd></div>}
+            </dl>
+          </article>)}
+        </section>}
         {historial.paginas > 1 && <nav aria-label="Páginas de entregas">
           <button className="entregas-boton" type="button" disabled={cerrado || cargando || pagina === 1} onClick={() => setPagina(p => p - 1)}>Anterior</button>
           <span> Página {pagina} de {Math.max(1, historial.paginas)} </span>

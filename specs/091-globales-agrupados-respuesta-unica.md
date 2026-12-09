@@ -12,10 +12,14 @@ related:
 
 - Administrador y Ventanilla ven cada global como una fila principal.
 - La expansión muestra las asignaciones de las 24 dependencias y su estado.
-- Un global interno informativo muestra el progreso `Enteradas / 24`.
-- Un global externo nuevo muestra `Pendiente → Respondido → Entregado`, la
-  dependencia responsable y una respuesta única.
-- En la bandeja de una dependencia no responsable, un global externo nuevo
+- Un global informativo, interno o externo, muestra el progreso
+  `Enteradas / total` y no tiene dependencia responsable ni respuesta.
+- Un global interno con respuesta muestra `Pendiente → Respondido`, la
+  dependencia responsable y una respuesta única; no usa entrega final.
+- Un global externo nuevo con respuesta muestra
+  `Pendiente → Respondido → Entregado`, la dependencia responsable y una
+  respuesta única.
+- En la bandeja de una dependencia no responsable, un global con respuesta
   muestra únicamente `Recibido` antes de abrir el documento original. Tras una
   apertura exitosa pasa automáticamente a `Enterado`; si el PDF falla, se
   conserva `Recibido`.
@@ -41,6 +45,8 @@ related:
   Entregado; el semáforo conserva el color para comunicar cumplimiento del
   plazo. En el seguimiento, Respondido usa verde, Enterado azul y Recibido
   gris. La dependencia responsable se identifica con una etiqueta ámbar.
+- La obligación de respuesta se determina por el término vigente para
+  comunicaciones internas y externas, individuales o globales.
 - Los radicados individuales conservan su presentación y acciones actuales.
 
 # Accesibilidad y responsive

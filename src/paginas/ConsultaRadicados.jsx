@@ -20,6 +20,7 @@ import {
   obtenerDiaRadicacion,
   formatearFechaRadicacion,
   formatearFechaHoraLocalBogota,
+  formatearFechaHoraUtcBogota,
 } from "../servicios/fechas";
 
 const ESTADOS_POSIBLES = ["Recibido", "En trámite", "Pendiente"];
@@ -33,7 +34,7 @@ const requiereRespuesta = (radicado) =>
 const esFinal = (radicado) =>
   ["Respondido", "Entregado", "Enterado"].includes(radicado.estado);
 const estadosParaRadicado = (radicado, usuario) => {
-  if (esGlobalExternoNoResponsable(radicado, usuario)) {
+  if (esGlobalRespuestaNoResponsable(radicado, usuario)) {
     const estadoActual = radicado.estado || "Recibido";
     return estadoActual === "Recibido" ? ["Recibido"] : [estadoActual];
   }
@@ -76,17 +77,16 @@ const obtenerTipoComunicacion = (radicado) => {
       : "sin-tipo";
 };
 const esGlobal = (radicado) => Number(radicado?.destino_todas_dependencias) === 1;
-const esGlobalExterno = (radicado) =>
+const esGlobalConRespuesta = (radicado) =>
   esGlobal(radicado) &&
-  obtenerTipoComunicacion(radicado) === "externa" &&
   requiereRespuesta(radicado) &&
   Number(radicado?.dependencia_responsable_id) > 0;
-const esGlobalExternoNoResponsable = (radicado, usuario) =>
+const esGlobalRespuestaNoResponsable = (radicado, usuario) =>
   usuario?.rol === "funcionario" &&
-  esGlobalExterno(radicado) &&
+  esGlobalConRespuesta(radicado) &&
   Number(usuario.dependencia_id) !== Number(radicado.dependencia_responsable_id);
 const puedeVerRespuestaGlobal = (radicado, usuario) =>
-  !esGlobalExterno(radicado) ||
+  !esGlobalConRespuesta(radicado) ||
   ["administrador", "ventanilla"].includes(usuario.rol) ||
   Number(usuario.dependencia_id) === Number(radicado.dependencia_responsable_id);
 const estadoRespuestaRadicado = (radicado) =>
@@ -100,6 +100,8 @@ const ETIQUETAS_EVENTO = {
   documento_original_abierto: "Documento original abierto",
   estado_cambiado: "Cambio de estado",
   respuesta_enviada: "Respuesta institucional registrada",
+  respuesta_publicada_portal: "Respuesta publicada en portal",
+  respuesta_retirada_portal: "Respuesta retirada del portal",
   documentos_respuesta_adjuntados: "Documentos de respuesta adjuntados",
   termino_ampliado: "Término ampliado",
   regla_respuesta_aplicada: "Regla de respuesta aplicada",
@@ -388,6 +390,11 @@ function VistaConsultaRadicados({ usuario }) {
     cursor: null,
     hayMas: false,
   });
+  const [trazabilidadPortal, setTrazabilidadPortal] = useState({
+    eventos: [],
+    cargando: false,
+    error: "",
+  });
   const [urlComprobante, setUrlComprobante] = useState("");
   const [generandoComprobante, setGenerandoComprobante] = useState(false);
   const solicitudComprobante = useRef(0);
@@ -409,12 +416,21 @@ function VistaConsultaRadicados({ usuario }) {
   const pieEntrega = useRef(null);
   const [mensajeRespuesta, setMensajeRespuesta] = useState("");
   const [respuestaConsultada, setRespuestaConsultada] = useState(null);
+  const [publicandoPortal, setPublicandoPortal] = useState(false);
+  const [errorPublicacionPortal, setErrorPublicacionPortal] = useState("");
+  const [mensajePublicacionPortal, setMensajePublicacionPortal] = useState("");
+  const [radicadoRotacionPin, setRadicadoRotacionPin] = useState(null);
+  const [resultadoRotacionPin, setResultadoRotacionPin] = useState(null);
+  const [errorRotacionPin, setErrorRotacionPin] = useState("");
+  const [rotandoPin, setRotandoPin] = useState(false);
   const dialogoDetalle = useRef(null);
   const tituloDetalle = useRef(null);
   const botonDetalle = useRef(null);
   const dialogoComprobante = useRef(null);
   const dialogoRespuesta = useRef(null);
   const tituloRespuesta = useRef(null);
+  const dialogoRotacionPin = useRef(null);
+  const tituloRotacionPin = useRef(null);
   const entradaArchivosRespuesta = useRef(null);
   const botonSeleccionArchivosRespuesta = useRef(null);
   const selectorArchivosRespuestaAbierto = useRef(false);
@@ -422,6 +438,7 @@ function VistaConsultaRadicados({ usuario }) {
   const botonSelectorArchivosEntrega = useRef(null);
   const solicitudDetalle = useRef(0);
   const solicitudHistorial = useRef(0);
+  const solicitudTrazabilidadPortal = useRef(0);
   const solicitudDocumento = useRef(0);
   const solicitudRespuesta = useRef(0);
   const respuestaEnProceso = useRef(false);
@@ -453,6 +470,7 @@ function VistaConsultaRadicados({ usuario }) {
     () => () => {
       solicitudDetalle.current += 1;
       solicitudHistorial.current += 1;
+      solicitudTrazabilidadPortal.current += 1;
       solicitudDocumento.current += 1;
       solicitudRespuesta.current += 1;
       liberarUrlsRespuestaEnCarga();
@@ -463,6 +481,7 @@ function VistaConsultaRadicados({ usuario }) {
   function cerrarDetalle() {
     solicitudDetalle.current += 1;
     solicitudHistorial.current += 1;
+    solicitudTrazabilidadPortal.current += 1;
     solicitudDocumento.current += 1;
     setRadicadoSeleccionado(null);
     setArchivoAdjunto({ url: "", documentos: [], estado: "" });
@@ -473,6 +492,7 @@ function VistaConsultaRadicados({ usuario }) {
       cursor: null,
       hayMas: false,
     });
+    setTrazabilidadPortal({ eventos: [], cargando: false, error: "" });
     if (dialogoDetalle.current?.open) dialogoDetalle.current.close();
     if (botonDetalle.current?.isConnected) botonDetalle.current.focus();
   }
@@ -488,6 +508,62 @@ function VistaConsultaRadicados({ usuario }) {
     setRespuestaConsultada(null);
     setVistaRegistroEntrega(false);
     if (dialogoRespuesta.current?.open) dialogoRespuesta.current.close();
+  }
+
+  function abrirRotacionPin(radicado) {
+    if (rotandoPin) return;
+    setRadicadoRotacionPin(radicado);
+    setResultadoRotacionPin(null);
+    setErrorRotacionPin("");
+  }
+
+  function cerrarRotacionPin() {
+    if (rotandoPin) return;
+    setRadicadoRotacionPin(null);
+    setResultadoRotacionPin(null);
+    setErrorRotacionPin("");
+  }
+
+  async function ejecutarRotacionPin() {
+    if (!radicadoRotacionPin || rotandoPin) return;
+    setRotandoPin(true);
+    setErrorRotacionPin("");
+    try {
+      const respuesta = await solicitarApi("/api/public/portal/pin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          numero_radicado: radicadoRotacionPin.numero_radicado,
+          rotar: true,
+        }),
+      });
+      const resultado = await respuesta.json();
+      if (resultado.success !== true || !/^\d{8}$/.test(String(resultado.pin || ""))) {
+        throw new Error(resultado.message || "El servidor no devolvió un PIN válido.");
+      }
+      setResultadoRotacionPin({
+        numero_radicado: resultado.numero_radicado,
+        pin: resultado.pin,
+        version: resultado.version,
+      });
+      setRadicados((actual) => actual.map((fila) =>
+        fila.numero_radicado === resultado.numero_radicado
+          ? { ...fila, portal_pin: resultado.pin }
+          : fila,
+      ));
+    } catch (error) {
+      setErrorRotacionPin(error.message);
+    } finally {
+      setRotandoPin(false);
+    }
+  }
+
+  async function generarComprobantePinRotado() {
+    if (!radicadoRotacionPin || !resultadoRotacionPin?.pin) return;
+    const radicado = radicadoRotacionPin;
+    const pin = resultadoRotacionPin.pin;
+    cerrarRotacionPin();
+    await mostrarComprobante({ ...radicado, portal_pin: pin });
   }
 
   function cerrarComprobante() {
@@ -720,6 +796,16 @@ function VistaConsultaRadicados({ usuario }) {
   }, [respuestaSeleccionada, respuestaConsultada]);
 
   useEffect(() => {
+    if (radicadoRotacionPin && dialogoRotacionPin.current && !dialogoRotacionPin.current.open) {
+      dialogoRotacionPin.current.showModal();
+      tituloRotacionPin.current?.focus();
+    }
+    if (!radicadoRotacionPin && dialogoRotacionPin.current?.open) {
+      dialogoRotacionPin.current.close();
+    }
+  }, [radicadoRotacionPin]);
+
+  useEffect(() => {
     if (respuestaConsultada) tituloRespuesta.current?.focus();
   }, [respuestaSeleccionada, respuestaConsultada?.cargando]);
 
@@ -861,6 +947,34 @@ function VistaConsultaRadicados({ usuario }) {
     }
   }
 
+  async function cambiarPublicacionPortal(accion) {
+    if (publicandoPortal || !respuestaConsultada?.id) return;
+    setPublicandoPortal(true);
+    setErrorPublicacionPortal("");
+    setMensajePublicacionPortal("");
+    try {
+      const respuesta = await solicitarApi(
+        `/api/radicados/${encodeURIComponent(respuestaConsultada.radicado.numero_radicado)}/respuesta/publicacion`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ respuesta_id: respuestaConsultada.id, accion }),
+        },
+      );
+      const resultado = await respuesta.json();
+      if (resultado.success !== true) throw new Error(resultado.message || "No se pudo actualizar la publicación.");
+      setMensajePublicacionPortal(accion === "publicar"
+        ? "Respuesta publicada en el portal ciudadano."
+        : "Respuesta retirada del portal ciudadano.");
+      await consultarRespuesta(respuestaConsultada.radicado, { guardada: true });
+      setRevisionConsulta(valor => valor + 1);
+    } catch (fallo) {
+      setErrorPublicacionPortal(fallo.message);
+    } finally {
+      setPublicandoPortal(false);
+    }
+  }
+
   async function consultarRespuesta(radicado, { guardada = false } = {}) {
     if (respuestaEnProceso.current) return;
     const solicitud = ++solicitudRespuesta.current;
@@ -881,9 +995,22 @@ function VistaConsultaRadicados({ usuario }) {
       );
       const resultado = await respuestaApi.json();
       if (solicitud !== solicitudRespuesta.current) return;
+      if (respuestaApi.ok === false || resultado?.success === false) {
+        throw new Error(resultado?.message || "No se pudo consultar la respuesta institucional.");
+      }
+      if (!resultado || typeof resultado !== "object" || Array.isArray(resultado)) {
+        throw new Error("El servidor devolvió una respuesta institucional inválida.");
+      }
+      if (!resultado.respuesta || typeof resultado.respuesta !== "object" || Array.isArray(resultado.respuesta)) {
+        throw new Error("El servidor devolvió una respuesta institucional incompleta.");
+      }
+      const documentosRespuesta = resultado.respuesta.documentos ?? [];
+      if (!Array.isArray(documentosRespuesta)) {
+        throw new Error("El servidor devolvió una lista de documentos inválida.");
+      }
       // /uploads está protegido: cada PDF se obtiene con el token de sesión.
       const documentos = [];
-      for (const documento of resultado.respuesta.documentos || []) {
+      for (const documento of documentosRespuesta) {
         // Codificamos cada segmento por separado para conservar la carpeta en la URL.
         const rutaArchivo = documento.ruta_archivo
           .split("/")
@@ -948,6 +1075,7 @@ function VistaConsultaRadicados({ usuario }) {
   async function abrirDetalle(radicado) {
     const solicitud = ++solicitudDetalle.current;
     const solicitudAuditoria = ++solicitudHistorial.current;
+    const solicitudPortal = ++solicitudTrazabilidadPortal.current;
     solicitudDocumento.current += 1;
     setRadicadoSeleccionado(radicado);
     setArchivoAdjunto({
@@ -962,7 +1090,14 @@ function VistaConsultaRadicados({ usuario }) {
       cursor: null,
       hayMas: false,
     });
+    setTrazabilidadPortal({ eventos: [], cargando: false, error: "" });
     cargarHistorial(radicado, solicitudAuditoria, null, false);
+    if (
+      String(radicado.tipo_comunicacion).trim().toLowerCase() === "externa" &&
+      ["Respondido", "Entregado"].includes(String(radicado.estado).trim())
+    ) {
+      cargarTrazabilidadPortal(radicado, solicitudPortal);
+    }
     try {
       const respuesta = await solicitarApi(
         `/api/radicados/${encodeURIComponent(radicado.numero_radicado)}/documentos`,
@@ -1015,6 +1150,55 @@ function VistaConsultaRadicados({ usuario }) {
         cargando: false,
         error: error.message,
       }));
+    }
+  }
+
+  async function cargarTrazabilidadPortal(radicado, solicitud) {
+    setTrazabilidadPortal({ eventos: [], cargando: true, error: "" });
+    try {
+      const respuesta = await solicitarApi(
+        `/api/radicados/${encodeURIComponent(radicado.numero_radicado)}/entregas?pagina=1`,
+      );
+      const resultado = await respuesta.json();
+      if (
+        resultado.success !== true ||
+        !Array.isArray(resultado.eventos_portal) ||
+        resultado.eventos_portal.some(
+          (evento) =>
+            !evento ||
+            ![
+              "descarga",
+              "acuse",
+              "acceso",
+              "publicacion",
+              "respuesta_registrada",
+            ].includes(evento.tipo),
+        )
+      ) {
+        throw new Error("El servidor devolvió una trazabilidad del portal inválida.");
+      }
+      if (solicitud !== solicitudTrazabilidadPortal.current) return;
+      const eventosPortal = resultado.eventos_portal
+        .filter((evento) => ["descarga", "acuse"].includes(evento.tipo))
+        .sort((a, b) => {
+          const porFecha = String(a.ocurrido_en_utc).localeCompare(
+            String(b.ocurrido_en_utc),
+          );
+          if (porFecha !== 0) return porFecha;
+          return (a.tipo === "acuse" ? 1 : 0) - (b.tipo === "acuse" ? 1 : 0);
+        });
+      setTrazabilidadPortal({
+        eventos: eventosPortal,
+        cargando: false,
+        error: "",
+      });
+    } catch (error) {
+      if (solicitud !== solicitudTrazabilidadPortal.current) return;
+      setTrazabilidadPortal({
+        eventos: [],
+        cargando: false,
+        error: `No se pudo cargar la trazabilidad del portal. ${error.message}`,
+      });
     }
   }
 
@@ -1105,7 +1289,7 @@ function VistaConsultaRadicados({ usuario }) {
 
   async function confirmarEnteradoInformativo(radicado) {
     const puedeConfirmarEnterado =
-      !requiereRespuesta(radicado) || esGlobalExternoNoResponsable(radicado, usuario);
+      !requiereRespuesta(radicado) || esGlobalRespuestaNoResponsable(radicado, usuario);
     if (
       usuario.rol !== "funcionario" ||
       !puedeConfirmarEnterado ||
@@ -1219,7 +1403,7 @@ function VistaConsultaRadicados({ usuario }) {
   }
 
   async function corregirDependenciaResponsable(radicado, dependenciaId) {
-    if (!esGlobalExterno(radicado) || !["administrador", "ventanilla"].includes(usuario.rol)) return;
+    if (!esGlobalConRespuesta(radicado) || !["administrador", "ventanilla"].includes(usuario.rol)) return;
     try {
       const respuesta = await solicitarApi(
         `/api/radicados/${encodeURIComponent(radicado.numero_radicado)}/dependencia-responsable`,
@@ -1792,7 +1976,7 @@ function VistaConsultaRadicados({ usuario }) {
                               <summary>
                                 Ver seguimiento de {radicado.resumen_global?.total_dependencias || radicado.asignaciones?.length || 0} dependencias
                               </summary>
-                              {esGlobalExterno(radicado) ? (
+                              {esGlobalConRespuesta(radicado) ? (
                                 <>
                                   <p className="seguimiento-global__estado">
                                     Flujo: {radicado.resumen_global?.estado_global || (radicado.respuesta_disponible ? "Respondido" : "Pendiente")}
@@ -1828,7 +2012,7 @@ function VistaConsultaRadicados({ usuario }) {
                                   Enteradas: {radicado.resumen_global?.progreso || "0 / 0"}
                                 </p>
                               )}
-                              {esGlobalExterno(radicado) && ["administrador", "ventanilla"].includes(usuario.rol) && !radicado.respuesta_disponible && (
+                              {esGlobalConRespuesta(radicado) && ["administrador", "ventanilla"].includes(usuario.rol) && !radicado.respuesta_disponible && (
                                 <label className="seguimiento-global__responsable">
                                   Dependencia responsable
                                   <select
@@ -1990,8 +2174,19 @@ function VistaConsultaRadicados({ usuario }) {
                           >
                             Ver comprobante
                           </button>
+                          {usuario.rol === "administrador" &&
+                            String(radicado.tipo_comunicacion).trim().toLowerCase() === "externa" && (
+                              <button
+                                className="generar-comprobante"
+                                type="button"
+                                onClick={() => abrirRotacionPin(radicado)}
+                                disabled={rotandoPin}
+                              >
+                                Rotar PIN
+                              </button>
+                            )}
                           {usuario.rol !== "ventanilla" &&
-                            (!esGlobalExterno(radicado) ||
+                            (!esGlobalConRespuesta(radicado) ||
                               (usuario.rol === "funcionario" &&
                                 Number(usuario.dependencia_id) ===
                                   Number(radicado.dependencia_responsable_id))) &&
@@ -2032,7 +2227,7 @@ function VistaConsultaRadicados({ usuario }) {
                               Ver respuesta
                             </button>
                           )}
-                          {esGlobalExterno(radicado) &&
+                          {esGlobalConRespuesta(radicado) &&
                             Boolean(radicado.respuesta_disponible) &&
                             !puedeVerRespuestaGlobal(radicado, usuario) && (
                               <small role="status">Respuesta recibida; contenido reservado.</small>
@@ -2779,6 +2974,97 @@ function VistaConsultaRadicados({ usuario }) {
                       : "Cargar eventos anteriores"}
                   </button>
                 )}
+                {String(radicadoSeleccionado.tipo_comunicacion)
+                  .trim()
+                  .toLowerCase() === "externa" &&
+                  ["Respondido", "Entregado"].includes(
+                    String(radicadoSeleccionado.estado).trim(),
+                  ) && (
+                    <section
+                      className="detalle-trazabilidad-portal"
+                      aria-labelledby="trazabilidad-portal-titulo"
+                    >
+                      <h4 id="trazabilidad-portal-titulo">
+                        Descargas y acuses digitales
+                      </h4>
+                      {trazabilidadPortal.cargando && (
+                        <p role="status">
+                          Cargando descargas y acuses del portal…
+                        </p>
+                      )}
+                      {trazabilidadPortal.error && (
+                        <>
+                          <p role="alert">{trazabilidadPortal.error}</p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const solicitud =
+                                ++solicitudTrazabilidadPortal.current;
+                              cargarTrazabilidadPortal(
+                                radicadoSeleccionado,
+                                solicitud,
+                              );
+                            }}
+                          >
+                            Reintentar consulta del portal
+                          </button>
+                        </>
+                      )}
+                      {!trazabilidadPortal.cargando &&
+                        !trazabilidadPortal.error &&
+                        trazabilidadPortal.eventos.length === 0 && (
+                          <p>
+                            Todavía no hay descargas ni acuses digitales
+                            registrados.
+                          </p>
+                        )}
+                      {trazabilidadPortal.eventos.length > 0 && (
+                        <ol
+                          className="radicado-timeline"
+                          aria-label="Descargas y acuses del portal web"
+                        >
+                          <li className="timeline-grupo">
+                            <div className="timeline-cabecera">
+                              <time className="timeline-fecha">
+                                {presentarMinutoEvento(
+                                  trazabilidadPortal.eventos[0],
+                                )}
+                              </time>
+                              <p className="timeline-dato">
+                                <strong>Registrado por: </strong>Ciudadano
+                              </p>
+                              <p className="timeline-dato">
+                                <strong>Canal: </strong>Portal web
+                              </p>
+                              <p className="timeline-resumen-grupo">
+                                La descarga y el acuse se muestran en el orden
+                                en que ocurrieron.
+                              </p>
+                            </div>
+                            <ul className="timeline-subeventos">
+                              {trazabilidadPortal.eventos.map(
+                                (evento, indice) => (
+                                  <li
+                                    key={`${evento.tipo}:${evento.ocurrido_en_utc}:${indice}`}
+                                  >
+                                    <article className="timeline-evento">
+                                      <h4>{evento.titulo}</h4>
+                                      <time className="timeline-fecha">
+                                        {formatearFechaHoraUtcBogota(
+                                          evento.ocurrido_en_utc,
+                                          { segundos: true },
+                                        )}
+                                      </time>
+                                    </article>
+                                  </li>
+                                ),
+                              )}
+                            </ul>
+                          </li>
+                        </ol>
+                      )}
+                    </section>
+                  )}
               </section>
             </div>
             <div className="modal-footer">
@@ -2922,6 +3208,34 @@ function VistaConsultaRadicados({ usuario }) {
                         </span>
                       </CampoDetalle>
                     </section>
+                    {String(respuestaConsultada.radicado.tipo_comunicacion).trim().toLowerCase() === "externa" &&
+                      ["administrador", "ventanilla"].includes(usuario.rol) && (
+                        <section className="detalle-seccion portal-publicacion" aria-label="Publicación en portal ciudadano">
+                          <h3>Portal ciudadano</h3>
+                          <p role="status">
+                            {respuestaConsultada.publicacion_portal_estado === "publicada"
+                              ? <>Publicada por {respuestaConsultada.publicacion_portal_actor_nombre || "usuario autorizado"} · {formatearFechaHoraUtcBogota(respuestaConsultada.publicacion_portal_fecha_utc)}.</>
+                              : "La respuesta todavía no está publicada. Publicarla no acredita su entrega final."}
+                          </p>
+                          {respuestaConsultada.portal_acuse_confirmado_en && <p role="status">
+                            El ciudadano confirmó la recepción el {formatearFechaHoraUtcBogota(respuestaConsultada.portal_acuse_confirmado_en)}. La publicación y la entrega ya no se pueden retirar ni alterar.
+                          </p>}
+                          {mensajePublicacionPortal && <p role="status">{mensajePublicacionPortal}</p>}
+                          {errorPublicacionPortal && <p role="alert">{errorPublicacionPortal}</p>}
+                          <button type="button" className="entregas-boton entregas-boton--primario"
+                            disabled={publicandoPortal || respuestaConsultada.publicacion_portal_estado === "publicada"}
+                            onClick={() => cambiarPublicacionPortal("publicar")}>
+                            {publicandoPortal && respuestaConsultada.publicacion_portal_estado !== "publicada" ? "Publicando…" : "Publicar respuesta en portal"}
+                          </button>
+                          {respuestaConsultada.publicacion_portal_estado === "publicada" && (
+                            <button type="button" className="entregas-boton entregas-boton--secundario"
+                              disabled={publicandoPortal || Boolean(respuestaConsultada.portal_acuse_confirmado_en)}
+                              onClick={() => cambiarPublicacionPortal("retirar")}>
+                              {publicandoPortal ? "Actualizando…" : "Retirar del portal"}
+                            </button>
+                          )}
+                        </section>
+                      )}
                     <section
                       className="detalle-seccion respuesta-grupo"
                       aria-labelledby="respuesta-contenido-titulo"
@@ -3381,6 +3695,89 @@ function VistaConsultaRadicados({ usuario }) {
               </button>
             </div>
           </form>
+        )}
+      </dialog>
+
+      <dialog
+        ref={dialogoRotacionPin}
+        className="respuesta-dialog"
+        aria-labelledby="rotacion-pin-dialogo-titulo"
+        onCancel={(evento) => {
+          evento.preventDefault();
+          if (!rotandoPin) cerrarRotacionPin();
+        }}
+      >
+        {radicadoRotacionPin && (
+          <div className="modal-dialog">
+            <div className="modal-header">
+              <h2 id="rotacion-pin-dialogo-titulo" ref={tituloRotacionPin} tabIndex={-1}>
+                Rotar PIN de consulta{" "}
+                <span className="respuesta-numero">{radicadoRotacionPin.numero_radicado}</span>
+              </h2>
+              <button
+                type="button"
+                className="modal-close"
+                aria-label="Cerrar"
+                onClick={cerrarRotacionPin}
+                disabled={rotandoPin}
+              >
+                ×
+              </button>
+            </div>
+            <div className="modal-content">
+              {!resultadoRotacionPin ? (
+                <>
+                  <p>
+                    El PIN anterior dejará de funcionar y las sesiones públicas
+                    activas de este radicado serán invalidadas.
+                  </p>
+                  {errorRotacionPin && <p className="respuesta-mensajes--error" role="alert">{errorRotacionPin}</p>}
+                </>
+              ) : (
+                <section className="detalle-resumen" aria-label="Nuevo PIN de consulta">
+                  <CampoDetalle etiqueta="Radicado" valor={resultadoRotacionPin.numero_radicado} />
+                  <CampoDetalle etiqueta="Versión" valor={resultadoRotacionPin.version} />
+                  <CampoDetalle etiqueta="PIN nuevo">
+                    <code>{resultadoRotacionPin.pin}</code>
+                  </CampoDetalle>
+                  <p role="status">
+                    Entrega este PIN por un canal seguro. No se mostrará nuevamente
+                    después de cerrar esta ventana.
+                  </p>
+                </section>
+              )}
+            </div>
+            <div className="modal-footer">
+              {!resultadoRotacionPin ? (
+                <>
+                  <button type="button" onClick={cerrarRotacionPin} disabled={rotandoPin}>
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    className="respuesta-enviar"
+                    onClick={ejecutarRotacionPin}
+                    disabled={rotandoPin}
+                  >
+                    {rotandoPin ? "Rotando PIN…" : "Confirmar rotación"}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button type="button" onClick={cerrarRotacionPin}>
+                    Cerrar
+                  </button>
+                  <button
+                    type="button"
+                    className="respuesta-enviar"
+                    onClick={generarComprobantePinRotado}
+                  >
+                    Generar comprobante actualizado
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
         )}
       </dialog>
 

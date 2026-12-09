@@ -182,6 +182,16 @@
   font-weight: 700;
 }
 
+#modal-detalle .detalle-trazabilidad-portal {
+  margin-top: 1rem;
+}
+
+#modal-detalle .detalle-trazabilidad-portal > h4 {
+  margin: 0 0 0.75rem;
+  color: #0f172a;
+  font-size: 1rem;
+}
+
 #modal-detalle .timeline-evento p {
   margin: 0.35rem 0 0;
   line-height: 1.45;

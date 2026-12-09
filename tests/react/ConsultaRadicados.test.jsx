@@ -299,20 +299,69 @@ describe("consulta de radicados React", () => {
   it("actualiza la bandeja de Ventanilla al volver a una ventana visible", async () => {
     const radicados = crearRadicados();
     Object.assign(radicados[0], { tipo_comunicacion: "Interna", estado: "Respondido" });
+    let estadoRespuesta = "Respondido";
     confirmarSesion.mockResolvedValue({ ...usuario, rol: "ventanilla" });
     solicitarApi.mockImplementation(async (ruta, opciones = {}) => {
-      if (ruta.startsWith("/api/radicados?") && !opciones.method) return paginaRadicados(radicados, ruta);
+      if (ruta.startsWith("/api/radicados?") && !opciones.method) {
+        const respuesta = radicados.map((radicado, indice) =>
+          indice === 0
+            ? {
+                ...radicado,
+                estado: estadoRespuesta,
+                semaforo: estadoRespuesta === "Entregado"
+                  ? { nivel: "completado", texto: "Completado" }
+                  : radicado.semaforo,
+              }
+            : { ...radicado },
+        );
+        return paginaRadicados(respuesta, ruta);
+      }
       return respuestaJson({ success: true, dependencias: [], traslados: [], total: 0, paginas: 0, pendientes: 0 });
     });
     await abrirConsulta();
     const consultasIniciales = solicitarApi.mock.calls.filter(([ruta]) => ruta.startsWith("/api/radicados?")).length;
-    radicados[0].estado = "Entregado";
+    estadoRespuesta = "Entregado";
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
-    document.dispatchEvent(new Event("visibilitychange"));
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")));
 
     const fila = screen.getByText("RAD-001", { selector: "button" }).closest("tr");
+    await waitFor(() => expect(solicitarApi.mock.calls.filter(([ruta]) =>
+      ruta.startsWith("/api/radicados?"),
+    ).length).toBe(consultasIniciales + 1));
     await waitFor(() => expect(within(fila).getByText("Entregado")).toBeTruthy());
     expect(solicitarApi.mock.calls.filter(([ruta]) => ruta.startsWith("/api/radicados?")).length).toBe(consultasIniciales + 1);
+  });
+
+  it("permite al administrador rotar el PIN externo con confirmación y muestra el resultado una sola vez", async () => {
+    const base = solicitarApi.getMockImplementation();
+    solicitarApi.mockImplementation(async (ruta, opciones = {}) => {
+      if (ruta === "/api/public/portal/pin") {
+        expect(opciones.method).toBe("POST");
+        expect(JSON.parse(opciones.body)).toEqual({
+          numero_radicado: "RAD-001",
+          rotar: true,
+        });
+        return respuestaJson({
+          success: true,
+          numero_radicado: "RAD-001",
+          pin: "47321009",
+          version: 2,
+        });
+      }
+      return base(ruta, opciones);
+    });
+    await abrirConsulta();
+    prepararDialogos();
+    const fila = screen.getByText("RAD-001", { selector: "button" }).closest("tr");
+
+    fireEvent.click(within(fila).getByRole("button", { name: "Rotar PIN" }));
+    expect(screen.getByText(/El PIN anterior dejará de funcionar/)).toBeTruthy();
+    expect(screen.queryByText("47321009")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar rotación" }));
+    expect(await screen.findByText("47321009")).toBeTruthy();
+    expect(screen.getByText("Versión").closest(".modal-field").textContent).toContain("2");
+    expect(screen.getByRole("button", { name: "Generar comprobante actualizado" })).toBeTruthy();
   });
 
   it.each(["Interna", "Externa"])("muestra autor, dependencia y fecha solo en Ver respuesta %s", async (tipo) => {
@@ -377,6 +426,106 @@ describe("consulta de radicados React", () => {
     expect(within(modalRespuesta).queryByRole("button", { name: "Ver seguimiento de entrega" }) !== null)
       .toBe(tipo === "Externa");
     expect(solicitarApi).toHaveBeenCalledWith("/uploads/respuestas/archivo.pdf");
+  });
+
+  it("muestra el mensaje del servidor antes de procesar una respuesta HTTP no exitosa", async () => {
+    const alertar = simularAlerta();
+    const radicados = crearRadicados();
+    Object.assign(radicados[0], { tipo_comunicacion: "Externa", estado: "Respondido" });
+    const base = solicitarApi.getMockImplementation();
+    solicitarApi.mockImplementation(async (ruta, opciones) => {
+      if (ruta.startsWith("/api/radicados?")) return paginaRadicados(radicados, ruta);
+      if (ruta.endsWith("/respuesta")) return {
+        ok: false,
+        json: async () => ({ success: false, message: "No se pudo consultar la respuesta institucional." }),
+      };
+      return base(ruta, opciones);
+    });
+    await abrirConsulta();
+    prepararDialogos();
+    const fila = screen.getByText("RAD-001", { selector: "button" }).closest("tr");
+
+    await act(async () => {
+      fireEvent.click(within(fila).getByRole("button", { name: "Ver respuesta" }));
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(alertar).toHaveBeenCalledWith(
+      "No se pudo consultar la respuesta. No se pudo consultar la respuesta institucional.",
+    );
+    expect(solicitarApi.mock.calls.some(([ruta]) => ruta.startsWith("/uploads/"))).toBe(false);
+  });
+
+  it("rechaza una respuesta exitosa con JSON incompleto sin leer propiedades indefinidas", async () => {
+    const alertar = simularAlerta();
+    const radicados = crearRadicados();
+    Object.assign(radicados[0], { tipo_comunicacion: "Externa", estado: "Respondido" });
+    const base = solicitarApi.getMockImplementation();
+    solicitarApi.mockImplementation(async (ruta, opciones) => {
+      if (ruta.startsWith("/api/radicados?")) return paginaRadicados(radicados, ruta);
+      if (ruta.endsWith("/respuesta")) return respuestaJson({ success: true });
+      return base(ruta, opciones);
+    });
+    await abrirConsulta();
+    prepararDialogos();
+    const fila = screen.getByText("RAD-001", { selector: "button" }).closest("tr");
+
+    await act(async () => {
+      fireEvent.click(within(fila).getByRole("button", { name: "Ver respuesta" }));
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(alertar).toHaveBeenCalledWith(
+      "No se pudo consultar la respuesta. El servidor devolvió una respuesta institucional incompleta.",
+    );
+    expect(solicitarApi.mock.calls.some(([ruta]) => ruta.startsWith("/uploads/"))).toBe(false);
+  });
+
+  it("permite publicar una respuesta externa desde Ventanilla y refleja el estado que confirma el backend", async () => {
+    const radicados = crearRadicados();
+    Object.assign(radicados[0], { tipo_comunicacion: "Externa", estado: "Respondido" });
+    let publicada = false;
+    const base = solicitarApi.getMockImplementation();
+    solicitarApi.mockImplementation(async (ruta, opciones) => {
+      if (ruta.startsWith("/api/radicados?")) return paginaRadicados(radicados, ruta);
+      if (ruta === "/api/radicados/RAD-001/respuesta") return respuestaJson({ success: true, respuesta: {
+        id: 91,
+        funcionario_nombre: "Funcionario fixture",
+        dependencia_responsable: "Oficina fixture",
+        fecha_envio: "2026-10-21 11:30:00",
+        contenido: "Respuesta pendiente de publicación.",
+        documentos: [],
+        publicacion_portal_estado: publicada ? "publicada" : null,
+        publicacion_portal_actor_nombre: publicada ? "Ventanilla fixture" : null,
+        publicacion_portal_actor_rol: publicada ? "ventanilla" : null,
+        publicacion_portal_fecha_utc: publicada ? "2026-10-21 12:00:00" : null,
+        portal_acuse_confirmado_en: null,
+      } });
+      if (ruta === "/api/radicados/RAD-001/respuesta/publicacion" && opciones?.method === "POST") {
+        publicada = true;
+        return respuestaJson({ success: true, estado: "publicada", respuesta_id: 91 });
+      }
+      return base(ruta, opciones);
+    });
+    simularUrlsBlob("blob:respuesta-publicacion");
+    await abrirConsulta();
+    prepararDialogos();
+    const fila = screen.getByText("RAD-001", { selector: "button" }).closest("tr");
+    await act(async () => fireEvent.click(within(fila).getByRole("button", { name: "Ver respuesta" })));
+    const modal = document.querySelector(".respuesta-dialog");
+    const consulta = within(modal);
+    await consulta.findByText("Respuesta pendiente de publicación.");
+    expect(consulta.getByText("La respuesta todavía no está publicada. Publicarla no acredita su entrega final.")).toBeTruthy();
+    await act(async () => fireEvent.click(consulta.getByRole("button", { name: "Publicar respuesta en portal" })));
+    expect(solicitarApi).toHaveBeenCalledWith("/api/radicados/RAD-001/respuesta/publicacion", expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ respuesta_id: 91, accion: "publicar" }),
+    }));
+    expect(await consulta.findByText(/Publicada por Ventanilla fixture/)).toBeTruthy();
   });
 
   it("bloquea cierre y Escape durante confirmacion de entrega sin afectar la respuesta", async () => {
@@ -467,8 +616,8 @@ describe("consulta de radicados React", () => {
     await abrirConsulta();
 
     const fila = screen.getByText("RAD-001", { selector: "button" }).closest("tr");
-    const celdas = fila.querySelectorAll(".tarjeta-valor");
-    expect(celdas[celdas.length - 1].textContent.trim()).toBe("Ver comprobante");
+    expect(within(fila).getByRole("button", { name: "Ver comprobante" })).toBeTruthy();
+    expect(within(fila).getByRole("button", { name: "Rotar PIN" })).toBeTruthy();
   });
 
   it("muestra el resumen numérico del seguimiento externo", async () => {
@@ -1417,6 +1566,90 @@ describe("consulta de radicados React", () => {
     expect(solicitarApi.mock.calls.filter(([ruta]) => ruta.endsWith("/traslados/resumen"))).toHaveLength(1);
   });
 
+  it("muestra las descargas y el acuse web en la trazabilidad del detalle", async () => {
+    registrosSimulados[0].estado = "Entregado";
+    const base = solicitarApi.getMockImplementation();
+    solicitarApi.mockImplementation((ruta, opciones) => {
+      if (ruta === "/api/radicados/RAD-001/entregas?pagina=1") {
+        return Promise.resolve(respuestaJson({
+          success: true,
+          eventos_portal: [
+            {
+              tipo: "acuse",
+              titulo: "Recepción confirmada por portal web",
+              ocurrido_en_utc: "2026-12-08 02:01:14.000000",
+            },
+            {
+              tipo: "descarga",
+              titulo: "PDF descargado: respuesta.pdf",
+              ocurrido_en_utc: "2026-12-08 02:01:09.000000",
+            },
+            {
+              tipo: "acceso",
+              titulo: "Ciudadano accedió al portal",
+              ocurrido_en_utc: "2026-12-07 20:59:00.000000",
+            },
+          ],
+        }));
+      }
+      if (ruta === "/api/radicados/RAD-001/documentos") {
+        return Promise.resolve(respuestaJson({ success: true, documentos: [] }));
+      }
+      return base(ruta, opciones);
+    });
+
+    await abrirConsulta();
+    prepararDialogos();
+    await act(async () => {
+      fireEvent.click(screen.getByText("RAD-001", { selector: "button" }));
+    });
+
+    const portal = await screen.findByRole("region", {
+      name: "Descargas y acuses digitales",
+    });
+    expect(portal.classList.contains("detalle-seccion")).toBe(false);
+    expect(within(portal).getByText("PDF descargado: respuesta.pdf")).toBeTruthy();
+    expect(within(portal).getByText("Recepción confirmada por portal web")).toBeTruthy();
+    expect(portal.textContent).toContain("Canal: Portal web");
+    expect(portal.textContent).toContain("Registrado por: Ciudadano");
+    expect(within(portal).getAllByRole("heading", { level: 4 })).toHaveLength(3);
+    expect(within(portal).queryByText("Ciudadano accedió al portal")).toBeNull();
+    const tarjetasPortal = [
+      ...portal.querySelectorAll(".radicado-timeline > li article"),
+    ];
+    expect(tarjetasPortal.map(tarjeta => tarjeta.querySelector("h4").textContent)).toEqual([
+      "PDF descargado: respuesta.pdf",
+      "Recepción confirmada por portal web",
+    ]);
+    expect(tarjetasPortal.every(tarjeta =>
+      tarjeta.closest(".timeline-grupo") !== null,
+    )).toBe(true);
+    expect(tarjetasPortal[0].querySelector("time").textContent).not.toBe(
+      tarjetasPortal[1].querySelector("time").textContent,
+    );
+    const horaDescarga = new Intl.DateTimeFormat("es-CO", {
+      timeZone: "America/Bogota",
+      dateStyle: "medium",
+      timeStyle: "medium",
+    }).format(new Date("2026-12-08T02:01:09Z"));
+    expect(tarjetasPortal[0].querySelector("time").textContent).toBe(horaDescarga);
+    const fechaEncabezado = portal.querySelector(
+      ".timeline-cabecera .timeline-fecha",
+    );
+    const fechaEncabezadoEsperada = `${new Intl.DateTimeFormat("es-CO", {
+      timeZone: "America/Bogota",
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    }).format(new Date("2026-12-08T02:01:09Z"))} · Bogotá`;
+    expect(fechaEncabezado.textContent).toBe(fechaEncabezadoEsperada);
+    expect(solicitarApi).toHaveBeenCalledWith(
+      "/api/radicados/RAD-001/entregas?pagina=1",
+    );
+  });
+
   it("identifica la dependencia que respondió en el registro y los adjuntos de respuesta", async () => {
     const base = solicitarApi.getMockImplementation();
     solicitarApi.mockImplementation((ruta, opciones) => ruta.endsWith("/historial?limite=25")
@@ -1574,6 +1807,51 @@ describe("consulta de radicados React", () => {
     expect(grupo.textContent).toContain("Estado del radicado: Respondido → Entregado");
     expect(grupo.textContent).not.toContain("Evento histórico");
     expect(grupo.textContent).not.toContain("No registrada en este evento");
+  });
+
+  it("muestra etiquetas claras para publicar y retirar una respuesta del portal", async () => {
+    const eventos = [
+      {
+        id: 31,
+        event_type: "respuesta_retirada_portal",
+        actor_name: "Administradora de prueba",
+        actor_role: "administrador",
+        motivo: "Publicación de la respuesta 100 retirada del portal ciudadano.",
+        ocurrido_en_utc: "2026-12-07 21:31:22.000000",
+      },
+      {
+        id: 32,
+        event_type: "respuesta_publicada_portal",
+        actor_name: "Administradora de prueba",
+        actor_role: "administrador",
+        motivo: "Respuesta 100 publicada en el portal ciudadano.",
+        ocurrido_en_utc: "2026-12-07 21:36:08.000000",
+      },
+    ];
+    const base = solicitarApi.getMockImplementation();
+    solicitarApi.mockImplementation((ruta, opciones) =>
+      ruta.includes("/historial?")
+        ? Promise.resolve(respuestaJson({
+          historial: [...eventos].sort((a, b) => b.id - a.id),
+          has_more: false,
+        }))
+        : base(ruta, opciones));
+
+    const lista = await abrirHistorial();
+    const tarjetas = [...lista.querySelectorAll("article")];
+    expect(tarjetas).toHaveLength(2);
+    expect(tarjetas.map(tarjeta => tarjeta.querySelector("h4").textContent)).toEqual([
+      "Respuesta retirada del portal",
+      "Respuesta publicada en portal",
+    ]);
+    expect(lista.textContent).toContain("Administradora de prueba");
+    expect(tarjetas[0].textContent).toContain(
+      "Publicación de la respuesta 100 retirada del portal ciudadano.",
+    );
+    expect(tarjetas[1].textContent).toContain(
+      "Respuesta 100 publicada en el portal ciudadano.",
+    );
+    expect(lista.textContent).not.toContain("Evento histórico");
   });
 
   it("no unifica una actuación de entrega sin acreditación ni eventos con actores distintos", async () => {

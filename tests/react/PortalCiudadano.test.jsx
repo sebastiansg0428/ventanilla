@@ -53,6 +53,8 @@ describe("PortalCiudadano", () => {
     render(<PortalCiudadano />);
     const input = screen.getByLabelText("Número de radicado");
 
+    expect(input.getAttribute("aria-describedby")).toBe("portal-radicado-ayuda");
+    expect(screen.getByText(/Revisa con cuidado la fecha y los últimos cuatro números/)).toBeTruthy();
     fireEvent.change(input, { target: { value: "rad-2026 1204-0063!!extra" } });
 
     expect(input.value).toBe("RAD-20261204-0063");
@@ -209,52 +211,76 @@ describe("PortalCiudadano", () => {
     expect(screen.getByRole("button", { name: "Consultar otro radicado" }).classList.contains("entregas-boton--secundario")).toBe(true);
     expect(sessionStorage.getItem("ventanilla.sesion")).toBeNull();
     expect(solicitarApi).toHaveBeenCalledWith("/api/public/portal/acceso", expect.objectContaining({ requiereSesion: false }));
-    const checkbox = screen.getByRole("checkbox", { name: "Confirmo que recibí la respuesta." });
-    expect(checkbox.id).toBe("portal-confirmar-acuse");
-    expect(checkbox.closest("label")?.htmlFor).toBe("portal-confirmar-acuse");
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
-  it("no registra el acuse ni descarga si la confirmación no está marcada", async () => {
+  it("muestra seguimiento sin respuesta ni acuse para un externo informativo", async () => {
+    solicitarApi.mockResolvedValueOnce(json({
+      success: true,
+      token: "token-informativo",
+      expira_en: "2026-12-03T20:00:00.000Z",
+      estado: {
+        numero_radicado: "RAD-20261203-0001",
+        estado: "Recibido",
+        requiere_respuesta: false,
+        respuesta_disponible: false,
+        documentos: [],
+        hitos: [
+          { codigo: "radicado_recibido", titulo: "Radicado recibido", estado: "completado", fecha: "2026-12-03 14:00:00.000000" },
+          { codigo: "en_tramite", titulo: "En trámite", estado: "actual", fecha: "2026-12-03 14:00:00.000000" },
+        ],
+      },
+    }));
+    render(<PortalCiudadano />);
+    fireEvent.change(screen.getByLabelText("PIN de consulta"), { target: { value: "12345678" } });
+    fireEvent.submit(screen.getByRole("button", { name: "Consultar estado" }).closest("form"));
+
+    await screen.findByRole("heading", { name: "RAD-20261203-0001" });
+    expect(screen.getByText(/es informativo/i)).toBeTruthy();
+    expect(screen.queryByText("Respuesta emitida")).toBeNull();
+    expect(screen.queryByRole("button", { name: /acuse|confirmar recepción/i })).toBeNull();
+  });
+
+  it("no permite confirmar digitalmente una respuesta que no tiene PDF", async () => {
+    const sinDocumentos = { ...estadoRespondido, documentos: [] };
     solicitarApi.mockResolvedValueOnce(json({
       success: true,
       token: "token",
       expira_en: "2026-12-03T20:00:00.000Z",
-      estado: estadoRespondido,
+      estado: sinDocumentos,
     }));
     render(<PortalCiudadano />);
     fireEvent.change(screen.getByLabelText("PIN de consulta"), { target: { value: "12345678" } });
     fireEvent.submit(screen.getByRole("button", { name: "Consultar estado" }).closest("form"));
     await screen.findByRole("heading", { name: "RAD-20261203-0001" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar y descargar PDF" }));
-
-    expect(screen.getByRole("alert").textContent).toMatch(/Marca.*Confirmo que recibí la respuesta/);
+    expect(screen.getByText(/La confirmación digital no está disponible/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /confirmar recepción/i })).toBeNull();
     expect(solicitarApi.mock.calls.some(([ruta]) => ruta === "/api/public/portal/acuse")).toBe(false);
     expect(solicitarApi.mock.calls.some(([ruta]) => ruta.includes("/respuesta/"))).toBe(false);
   });
 
-  it("registra el acuse antes de descargar y libera el ObjectURL", async () => {
+  it("descarga primero, confirma automáticamente el acuse y libera el ObjectURL", async () => {
     const crearUrl = vi.fn(() => "blob:respuesta");
     const liberarUrl = vi.fn();
     vi.stubGlobal("URL", { ...URL, createObjectURL: crearUrl, revokeObjectURL: liberarUrl });
     solicitarApi
       .mockResolvedValueOnce(json({ success: true, token: "token", expira_en: "2026-12-03T20:00:00.000Z", estado: estadoRespondido }))
-      .mockResolvedValueOnce(json({ success: true, estado: estadoEntregado(), acuse: { id: 4 } }))
-      .mockResolvedValueOnce({ blob: async () => new Blob(["pdf"], { type: "application/pdf" }) });
+      .mockResolvedValueOnce({ blob: async () => new Blob(["pdf"], { type: "application/pdf" }) })
+      .mockResolvedValueOnce(json({ success: true, estado: estadoEntregado(), acuse: { id: 4 } }));
     render(<PortalCiudadano />);
     fireEvent.change(screen.getByLabelText("PIN de consulta"), { target: { value: "12345678" } });
     fireEvent.submit(screen.getByRole("button", { name: "Consultar estado" }).closest("form"));
     const documento = await screen.findByText("respuesta.pdf");
-    fireEvent.click(screen.getByLabelText("Confirmo que recibí la respuesta."));
-    fireEvent.click(within(documento.closest("li")).getByRole("button", { name: "Confirmar y descargar PDF" }));
+    fireEvent.click(within(documento.closest("li")).getByRole("button", { name: "Descargar y confirmar recepción" }));
     await waitFor(() => expect(solicitarApi).toHaveBeenCalledWith("/api/public/portal/respuesta/9", expect.objectContaining({
       requiereSesion: false,
       headers: expect.objectContaining({ Authorization: "Bearer token" }),
     })));
     expect(solicitarApi.mock.calls.map(([ruta]) => ruta)).toEqual([
       "/api/public/portal/acceso",
-      "/api/public/portal/acuse",
       "/api/public/portal/respuesta/9",
+      "/api/public/portal/acuse",
     ]);
     expect(crearUrl).toHaveBeenCalled();
     expect(clicEnlaceDescarga).toHaveBeenCalledTimes(1);
@@ -262,29 +288,29 @@ describe("PortalCiudadano", () => {
     expect(liberarUrl).toHaveBeenCalledWith("blob:respuesta");
   });
 
-  it("conserva la misma Idempotency-Key ante un fallo incierto y la limpia al confirmar", async () => {
+  it("conserva la misma Idempotency-Key y reintenta el acuse sin descargar otra vez", async () => {
     const falloRed = new Error("La red no respondió");
     solicitarApi
       .mockResolvedValueOnce(json({ success: true, token: "token", expira_en: "2026-12-03T20:00:00.000Z", estado: estadoRespondido }))
+      .mockResolvedValueOnce({ blob: async () => new Blob(["pdf"], { type: "application/pdf" }) })
       .mockRejectedValueOnce(falloRed)
-      .mockResolvedValueOnce(json({ success: true, estado: estadoEntregado(), acuse: { id: 5 } }))
-      .mockResolvedValueOnce({ blob: async () => new Blob(["pdf"], { type: "application/pdf" }) });
+      .mockResolvedValueOnce(json({ success: true, estado: estadoEntregado(), acuse: { id: 5 } }));
     render(<PortalCiudadano />);
     fireEvent.change(screen.getByLabelText("PIN de consulta"), { target: { value: "12345678" } });
     fireEvent.submit(screen.getByRole("button", { name: "Consultar estado" }).closest("form"));
     await screen.findByRole("heading", { name: "RAD-20261203-0001" });
-    fireEvent.click(screen.getByLabelText("Confirmo que recibí la respuesta."));
-    const boton = () => screen.getByRole("button", { name: "Confirmar y descargar PDF" });
+    const boton = () => screen.getByRole("button", { name: "Descargar y confirmar recepción" });
     fireEvent.click(boton());
     await screen.findByRole("alert");
     const primeraClave = solicitarApi.mock.calls.find(([ruta]) => ruta === "/api/public/portal/acuse")[1].headers["Idempotency-Key"];
     expect(primeraClave).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
 
-    fireEvent.click(boton());
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar confirmación de recepción" }));
     await screen.findByText("Acuse digital registrado. El radicado quedó entregado.");
     const claves = solicitarApi.mock.calls.filter(([ruta]) => ruta === "/api/public/portal/acuse").map(([, opciones]) => opciones.headers["Idempotency-Key"]);
     expect(claves).toEqual([primeraClave, primeraClave]);
     expect(solicitarApi.mock.calls.some(([ruta]) => ruta === "/api/public/portal/respuesta/9")).toBe(true);
+    expect(solicitarApi.mock.calls.filter(([ruta]) => ruta === "/api/public/portal/respuesta/9")).toHaveLength(1);
     expect(clicEnlaceDescarga).toHaveBeenCalledTimes(1);
   });
 
@@ -335,18 +361,19 @@ describe("PortalCiudadano", () => {
     const falloConflicto = Object.assign(new Error("Ya existe una entrega final vigente."), { status: 409 });
     solicitarApi
       .mockResolvedValueOnce(json({ success: true, token: "token", expira_en: "2026-12-03T20:00:00.000Z", estado: estadoRespondido }))
+      .mockResolvedValueOnce({ blob: async () => new Blob(["pdf"], { type: "application/pdf" }) })
       .mockRejectedValueOnce(falloConflicto)
       .mockResolvedValueOnce(json({ success: true, estado: estadoEntregado() }));
     render(<PortalCiudadano />);
     fireEvent.change(screen.getByLabelText("PIN de consulta"), { target: { value: "12345678" } });
     fireEvent.submit(screen.getByRole("button", { name: "Consultar estado" }).closest("form"));
     await screen.findByRole("heading", { name: "RAD-20261203-0001" });
-    fireEvent.click(screen.getByLabelText("Confirmo que recibí la respuesta."));
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar y descargar PDF" }));
+    fireEvent.click(screen.getByRole("button", { name: "Descargar y confirmar recepción" }));
     await screen.findByText("Ya existe una entrega final vigente.");
     await screen.findByRole("button", { name: "Descargar PDF de respuesta" });
     expect(solicitarApi.mock.calls.map(([ruta]) => ruta)).toEqual([
       "/api/public/portal/acceso",
+      "/api/public/portal/respuesta/9",
       "/api/public/portal/acuse",
       "/api/public/portal/estado",
     ]);

@@ -17,6 +17,8 @@
 .portal-ciudadano-resultado { scroll-margin-top: 1.25rem; }
 .portal-ciudadano-form { display: grid; gap: .55rem; max-width: 34rem; }
 .portal-ciudadano-form input { min-height: 2.8rem; border: 1px solid #b7cbe8; border-radius: .55rem; padding: .6rem .75rem; font: inherit; color: #173b72; }
+.portal-ciudadano-form #portal-radicado { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: 1.05rem; font-variant-numeric: tabular-nums; letter-spacing: .035em; }
+.portal-ciudadano-ayuda-radicado { color: #526b8e; font-size: .88rem; line-height: 1.4; }
 .portal-ciudadano-form input:focus-visible { outline: 3px solid #f4c542; outline-offset: 2px; border-color: #1555d1; }
 .portal-ciudadano-form button { justify-self: start; margin-top: .5rem; }
 .portal-ciudadano .entregas-boton {
@@ -58,8 +60,9 @@
 .portal-ciudadano-documentos ul { display: grid; gap: .7rem; padding: 0; list-style: none; }
 .portal-ciudadano-documentos li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; border: 1px solid #d5e1f0; border-radius: .6rem; padding: .75rem; }
 .portal-ciudadano-documento-nombre { overflow-wrap: anywhere; }
-.portal-ciudadano-acuse label { display: flex; gap: .6rem; align-items: center; margin: 1rem 0; }
+.portal-ciudadano-documento-descargado { display: block; color: #096b3c; font-size: .82rem; font-weight: 700; margin-top: .2rem; }
 .portal-ciudadano-acuse-ayuda { color: #526b8e; font-size: .9rem; margin: .75rem 0 0; }
+.portal-ciudadano-acuse .entregas-boton { margin-top: .75rem; }
 .portal-ciudadano-acciones { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; margin-top: 1.25rem; }
 .portal-ciudadano-acciones .entregas-boton { width: 100%; }
 .portal-ciudadano-pie { width: min(100% - 2rem, 62rem); margin: 2rem auto 1.5rem; padding: 1.25rem 0; border-top: 1px solid #cbdcf5; color: #526b8e; font-size: .88rem; text-align: center; }

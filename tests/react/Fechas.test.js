@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   convertirFechaBogota, obtenerFechaBogota, obtenerDiaRadicacion, formatearFechaRadicacion,
-  formatearFechaHoraLocalBogota,
+  formatearFechaHoraLocalBogota, formatearFechaHoraUtcBogota,
 } from "../../src/servicios/fechas";
 
 describe("fechas de radicacion en Bogota", () => {
@@ -50,5 +50,18 @@ describe("fechas de radicacion en Bogota", () => {
     }).format(new Date("2026-11-23T20:15:31Z")));
     expect(formatearFechaHoraLocalBogota("2026-02-30 15:15:31")).toBe("Fecha no válida");
     expect(formatearFechaHoraLocalBogota(null)).toBe("Fecha no disponible");
+  });
+
+  it("convierte los eventos UTC a la hora de Bogotá y puede mostrar segundos", () => {
+    const valorUtc = "2026-12-08 03:01:35.000000";
+    const esperada = new Intl.DateTimeFormat("es-CO", {
+      timeZone: "America/Bogota",
+      dateStyle: "medium",
+      timeStyle: "medium",
+    }).format(new Date("2026-12-08T03:01:35Z"));
+
+    expect(formatearFechaHoraUtcBogota(valorUtc, { segundos: true })).toBe(esperada);
+    expect(formatearFechaHoraUtcBogota("fecha-inválida")).toBe("Fecha no válida");
+    expect(formatearFechaHoraUtcBogota(null)).toBe("Fecha no disponible");
   });
 });

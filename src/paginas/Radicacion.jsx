@@ -35,13 +35,20 @@ function FormularioRadicacion({ usuario }) {
   const [dependenciaResponsable, setDependenciaResponsable] = useState("");
   const [dependenciaRemitente, setDependenciaRemitente] = useState("");
   const [tipoPersona, setTipoPersona] = useState("");
+  const tramiteSeleccionado = tiposTramite.find(
+    (tipo) => String(tipo.id) === String(tipoTramiteIdSeleccionado),
+  );
+  const requiereRespuestaSeleccionada = tramiteSeleccionado
+    ? tramiteSeleccionado.requiere_respuesta !== 0 &&
+      tramiteSeleccionado.requiere_respuesta !== false
+    : false;
   const esJuridica = tipoComunicacion === "Externa" && tipoPersona === "juridica";
   useEffect(() => {
-    if (tipoComunicacion === "Externa" && dependenciaDestino === "todas" && dependencias.length && !dependenciaResponsable) {
+    if (dependenciaDestino === "todas" && requiereRespuestaSeleccionada && dependencias.length && !dependenciaResponsable) {
       setDependenciaResponsable(String(dependencias[0].id));
     }
-    if (dependenciaDestino !== "todas" || tipoComunicacion !== "Externa") setDependenciaResponsable("");
-  }, [tipoComunicacion, dependenciaDestino, dependencias, dependenciaResponsable]);
+    if (dependenciaDestino !== "todas" || !requiereRespuestaSeleccionada) setDependenciaResponsable("");
+  }, [dependenciaDestino, dependencias, dependenciaResponsable, requiereRespuestaSeleccionada]);
   const [estadoCatalogos, setEstadoCatalogos] = useState({
     tiposTramite: "Cargando tipos de trámite…",
     dependencias: "Cargando dependencias…",
@@ -368,10 +375,6 @@ function FormularioRadicacion({ usuario }) {
                     (tipo.requiere_respuesta === 0 || tipo.requiere_respuesta === false)) && (
                     <small>No requiere respuesta: el destino confirmará su revisión como Enterado, sin plazo de respuesta.</small>
                   )}
-                  <button type="button" onClick={cargarTiposTramite}
-                    disabled={catalogoTramites.cargando || enProceso || confirmacionPendiente}>
-                    {catalogoTramites.cargando ? "Cargando trámites…" : catalogoTramites.error ? "Reintentar trámites" : "Actualizar trámites"}
-                  </button>
                 </CampoFormulario>
                 <CampoFormulario etiqueta="Clase de comunicación">
                   <select
@@ -527,11 +530,8 @@ function FormularioRadicacion({ usuario }) {
                     ))}
                   </select>
                   <small role="status">{estadoCatalogos.dependencias}</small>
-                  <button type="button" onClick={cargarDependencias}>
-                    Reintentar dependencias
-                  </button>
                 </CampoFormulario>
-                {tipoComunicacion === "Externa" && dependenciaDestino === "todas" && (
+                {dependenciaDestino === "todas" && requiereRespuestaSeleccionada && (
                   <CampoFormulario etiqueta="Dependencia responsable del global">
                     <select
                       name="dependencia_responsable_id"
@@ -541,7 +541,7 @@ function FormularioRadicacion({ usuario }) {
                       disabled={!dependencias.length}
                     >
                       <option value="" disabled>
-                        Selecciona quién responderá…
+                         Selecciona quién responderá…
                       </option>
                       {dependencias.map((dep) => (
                         <option key={dep.id} value={dep.id}>
@@ -550,8 +550,9 @@ function FormularioRadicacion({ usuario }) {
                       ))}
                     </select>
                     <small>
-                      Solo esta dependencia podrá registrar la respuesta institucional.
-                      Ventanilla o Administrador podrán corregirla antes de responder.
+                       Solo esta dependencia podrá registrar la respuesta institucional,
+                       sea una comunicación interna o externa. Ventanilla o Administrador
+                       podrán corregirla antes de responder.
                     </small>
                   </CampoFormulario>
                 )}

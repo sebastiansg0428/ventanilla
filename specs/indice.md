@@ -17,7 +17,7 @@ tarea documental independiente.
 | --- | --- | --- | --- |
 | FEAT-030 | [Rediseño de la interfaz de catálogos](030-redisenio-catalogos.md) | implementing | |
 | FEAT-031 | [Comprobante PDF para etiqueta DigitalPOS DIG-2406T Pro](031-comprobante-etiqueta-digitalpos.md) | implementing | |
-| FEAT-TRAZABILIDAD-ENTREGA-FINAL | [Trazabilidad clara de la entrega final](035-trazabilidad-entrega-final.md) | completed | |
+| FEAT-TRAZABILIDAD-ENTREGA-FINAL | [Trazabilidad clara de la entrega final](035-trazabilidad-entrega-final.md) | implementing | |
 | 038 | [Bandeja de radicados internos enviados](038-bandeja-internas-enviadas.md) | completed | legacy |
 | 039 | [Mejora de interfaz del panel de dependencia](039-mejora-interfaz-panel-dependencia.md) | completed | legacy |
 | 040 | [Mejora del shell institucional del frontend](040-mejora-shell-institucional.md) | completed | legacy |
@@ -68,3 +68,4 @@ tarea documental independiente.
 | 089 | [Estado de traslado aprobado y botón de cierre del comprobante](089-estado-traslado-y-boton-comprobante.md) | completed | |
 | 090 | [Compatibilidad legacy final y verificación visual automatizada](090-compatibilidad-legacy-final-css.md) | completed | |
 | FEAT-GLOBALES-AGRUPADOS | [Globales agrupados y respuesta única](091-globales-agrupados-respuesta-unica.md) | completed | |
+| FE-092 | [Lectura clara del número de radicado en el portal ciudadano](092-portal-ciudadano-radicado-legible.md) | implementing | Relacionada con FEAT-092 |

@@ -102,12 +102,13 @@ describe("radicación React", () => {
     expect(Array.from(selector.options).slice(1).map(opcion => opcion.textContent))
       .toEqual(registros.slice(0, 12).map(tipo => tipo.nombre));
     expect(screen.getByText(/7 trámites pendientes de configuración de plazo/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Actualizar trámites" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Actualizar trámites" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reintentar dependencias" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Reintentar trámites" })).toBeNull();
     expect(screen.queryByRole("link", { name: /catálogos/i })).toBeNull();
   });
 
-  it("actualiza la disponibilidad tras configurar el plazo y limpia una selección retirada", async () => {
+  it("consulta la disponibilidad al volver a abrir el formulario", async () => {
     const base = solicitarApi.getMockImplementation();
     let configurado = false;
     let retirado = false;
@@ -116,19 +117,23 @@ describe("radicación React", () => {
         { id: 10, nombre: "Solicitud general", termino_legal_id: retirado ? null : 22 },
         { id: 11, nombre: "Trámite por configurar", termino_legal_id: configurado ? 23 : null },
       ] }) }) : base(ruta, opciones));
+    const { rerender } = render(<PaginaRadicacion key="primera" />);
+    await screen.findByText("Solicitud general", { selector: "option" });
+    await screen.findByText("Secretaría de Gobierno", { selector: "option" });
     const user = userEvent.setup({ delay: null });
-    await abrirRadicacion();
     await user.selectOptions(screen.getByLabelText(/tipo de trámite/i), "10");
     expect(screen.queryByRole("option", { name: "Trámite por configurar" })).toBeNull();
     expect(screen.getByText(/1 trámite pendiente de configuración/)).toBeTruthy();
     configurado = true;
-    await user.click(screen.getByRole("button", { name: "Actualizar trámites" }));
+    rerender(<PaginaRadicacion key="segunda" />);
+    await screen.findByText("Solicitud general", { selector: "option" });
+    await screen.findByText("Secretaría de Gobierno", { selector: "option" });
     expect(await screen.findByRole("option", { name: "Trámite por configurar" })).toBeTruthy();
-    expect(screen.getByLabelText(/tipo de trámite/i).value).toBe("10");
+    expect(screen.getByLabelText(/tipo de trámite/i).value).toBe("");
     expect(screen.queryByText(/pendiente de configuración de plazo/)).toBeNull();
     retirado = true;
-    await user.click(screen.getByRole("button", { name: "Actualizar trámites" }));
-    await waitFor(() => expect(screen.getByLabelText(/tipo de trámite/i).value).toBe(""));
+    rerender(<PaginaRadicacion key="tercera" />);
+    await screen.findByText("Secretaría de Gobierno", { selector: "option" });
     expect(screen.queryByRole("option", { name: "Solicitud general" })).toBeNull();
   });
 
@@ -137,26 +142,23 @@ describe("radicación React", () => {
     solicitarApi.mockImplementation((ruta, opciones) => ruta === "/api/tipos-tramite"
       ? Promise.resolve({ json: async () => resultado }) : base(ruta, opciones));
     render(<PaginaRadicacion />);
-    await screen.findByRole("button", { name: "Reintentar trámites" });
+    await screen.findByRole("alert");
     expect(screen.getByRole("alert").textContent).toContain("No se pudieron cargar los trámites");
+    expect(screen.queryByRole("button", { name: /trámites/i })).toBeNull();
     expect(screen.queryByText(/pendientes de configuración/)).toBeNull();
   });
 
-  it("permite reintentar un fallo de carga sin informar que faltan plazos", async () => {
+  it("informa un fallo de carga sin mostrar controles para actualizar catálogos", async () => {
     const base = solicitarApi.getMockImplementation();
     let fallo = true;
     solicitarApi.mockImplementation((ruta, opciones) => ruta === "/api/tipos-tramite" && fallo
       ? Promise.reject(new Error("Fallo de red de prueba")) : base(ruta, opciones));
-    const user = userEvent.setup({ delay: null });
     render(<PaginaRadicacion />);
-    await screen.findByRole("button", { name: "Reintentar trámites" });
+    await screen.findByRole("alert");
     expect(screen.getByRole("alert").textContent).toContain("Fallo de red de prueba");
     expect(screen.getByLabelText(/tipo de trámite/i).disabled).toBe(true);
-    fallo = false;
-    await user.click(screen.getByRole("button", { name: "Reintentar trámites" }));
-    await screen.findByRole("option", { name: "Solicitud general" });
-    expect(screen.getByRole("button", { name: "Actualizar trámites" })).toBeTruthy();
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: /trámites/i })).toBeNull();
+    expect(fallo).toBe(true);
   });
 
   it.each([
@@ -168,15 +170,14 @@ describe("radicación React", () => {
       solicitarApi.mockImplementation((ruta, opciones) => ruta === "/api/tipos-tramite"
         ? Promise.resolve({ json: async () => ({ tipos_tramite: registros }) }) : base(ruta, opciones));
       render(<PaginaRadicacion />);
-      await screen.findByRole("button", { name: "Actualizar trámites" });
-      expect(screen.getByLabelText(/tipo de trámite/i).disabled).toBe(true);
       if (registros.length) {
-        expect(screen.getByText(/1 trámite pendiente de configuración de plazo/)).toBeTruthy();
+        await screen.findByText(/1 trámite pendiente de configuración de plazo/);
         expect(screen.getByText("No hay trámites disponibles para radicar hasta configurar sus plazos.")).toBeTruthy();
       } else {
-        expect(screen.getByText("No hay tipos de trámite activos en el catálogo.")).toBeTruthy();
+        await screen.findByText("No hay tipos de trámite activos en el catálogo.");
         expect(screen.queryByText(/pendiente de configuración de plazo/)).toBeNull();
       }
+      expect(screen.getByLabelText(/tipo de trámite/i).disabled).toBe(true);
       expect(screen.queryByRole("alert")).toBeNull();
     });
 
@@ -464,6 +465,15 @@ describe("radicación React", () => {
     expect(
       screen.getByRole("option", { name: "Secretaría de Gobierno" }).value,
     ).toBe("3");
+  });
+
+  it("muestra responsable para un global interno cuando el trámite requiere respuesta", async () => {
+    const user = userEvent.setup();
+    await abrirRadicacion();
+    await user.selectOptions(screen.getByLabelText(/tipo de trámite/i), "10");
+    await user.selectOptions(screen.getByLabelText(/clase de comunicación/i), "Interna");
+    await user.selectOptions(screen.getByLabelText(/dependencia de destino/i), "todas");
+    expect(screen.getByLabelText(/dependencia responsable del global/i)).toBeTruthy();
   });
 
   it("envía y muestra en el comprobante el destino de todas las dependencias", async () => {

@@ -208,9 +208,10 @@ El formulario de radicación ofrece los trámites activos con término vigente y
 que no requieren respuesta. Los que requieren respuesta y no tienen término vigente
 quedan fuera del selector, con un aviso que indica cuántos están pendientes de
 configuración. Esto no significa que estén inactivos ni que haya fallado la carga.
-Después de configurar, usar **Actualizar trámites** para consultar la disponibilidad;
-si la selección dejó de ser válida, se limpia. Un catálogo vacío y un error de carga
-se informan por separado; **Reintentar trámites** aparece únicamente tras un error.
+Los catálogos se consultan automáticamente al abrir el formulario. Después de
+configurar un plazo, vuelve a abrir o recarga la página de radicación para consultar
+la disponibilidad; si la selección dejó de ser válida, se limpia. Un catálogo vacío
+y un error de carga se informan por separado.
 
 Informativo sigue disponible sin exigir plazo cuando su regla es «No requiere
 respuesta», aunque conserve un término histórico en el catálogo. No se asignan

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { prepararEstilosDom } from "./helpers/estilos-dom.js";
 import { SeguimientoEntrega } from "../../src/componentes/SeguimientoEntrega";
+import { formatearFechaHoraLocalBogota, formatearFechaHoraUtcBogota } from "../../src/servicios/fechas";
 import { solicitarApi } from "../../src/servicios/api";
 vi.mock("../../src/servicios/api", () => ({ solicitarApi: vi.fn() }));
 const radicado = { numero_radicado: "RAD-FICTICIO", remitente_nombre: "Persona ficticia", remitente_email: "fixture@example.test" };
@@ -46,6 +47,31 @@ beforeEach(() => {
   URL.revokeObjectURL = vi.fn();
 });
 describe("seguimiento manual de entrega", () => {
+  it("integra la respuesta registrada, publicación, acceso, descargas y acuse del portal", async () => {
+    solicitarApi.mockResolvedValue(historial([], {
+      eventos_portal: [
+        { tipo: "respuesta_registrada", titulo: "Respuesta institucional registrada", ocurrido_en_utc: "2026-01-05 14:00:00.000000", actor_nombre: "Funcionario fixture" },
+        { tipo: "publicacion", titulo: "Respuesta publicada en portal", ocurrido_en_utc: "2026-01-05 14:10:00.000000", actor_nombre: "Ana Pérez", actor_rol: "ventanilla" },
+        { tipo: "acceso", titulo: "Ciudadano accedió al portal", ocurrido_en_utc: "2026-01-05 14:20:00.000000" },
+        { tipo: "descarga", titulo: "PDF descargado: respuesta.pdf", ocurrido_en_utc: "2026-01-05 14:21:00.000000" },
+        { tipo: "acuse", titulo: "Recepción confirmada por portal web", ocurrido_en_utc: "2026-01-05 14:22:00.000000" },
+      ],
+    }));
+    render(<SeguimientoEntrega {...props()} />);
+    await abrir();
+    expect(screen.getByRole("region", { name: "Trazabilidad del portal web" })).toBeTruthy();
+    expect(screen.getByText(formatearFechaHoraLocalBogota("2026-01-05 14:00:00.000000"))).toBeTruthy();
+    expect(screen.getByText(formatearFechaHoraUtcBogota("2026-01-05 14:10:00.000000"))).toBeTruthy();
+    for (const hito of [
+      "Respuesta institucional registrada",
+      "Respuesta publicada en portal",
+      "Ciudadano accedió al portal",
+      "PDF descargado: respuesta.pdf",
+      "Recepción confirmada por portal web",
+    ]) expect(screen.getByText(hito)).toBeTruthy();
+    expect(screen.getByText("Ana Pérez · ventanilla")).toBeTruthy();
+    expect(screen.getAllByText("Portal web").length).toBeGreaterThan(0);
+  });
   it("sin 029 conserva lectura y evidencia pero explica y bloquea nuevos registros", async () => {
     solicitarApi.mockResolvedValue(historial([registro], { fecha_real_disponible: false }));
     render(<SeguimientoEntrega {...props()} />); await abrir();

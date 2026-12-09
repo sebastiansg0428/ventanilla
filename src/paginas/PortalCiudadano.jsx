@@ -47,14 +47,12 @@ export function PortalCiudadano() {
   const [token, setToken] = useState("");
   const [expira, setExpira] = useState("");
   const [estado, setEstado] = useState(null);
-  const [confirmado, setConfirmado] = useState(false);
   const [cargando, setCargando] = useState(false);
   const [cargandoAcuse, setCargandoAcuse] = useState(false);
   const [descargandoId, setDescargandoId] = useState(null);
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
   const claveAcuse = useRef(null);
-  const checkboxAcuse = useRef(null);
   const resultadoRef = useRef(null);
   const resultadoTituloRef = useRef(null);
   const revelarResultado = useRef(false);
@@ -82,11 +80,9 @@ export function PortalCiudadano() {
     setToken("");
     setExpira("");
     setEstado(null);
-    setConfirmado(false);
     setMensaje("");
     revelarResultado.current = false;
     claveAcuse.current = null;
-    checkboxAcuse.current = null;
   }
 
   async function consultar(evento) {
@@ -130,7 +126,6 @@ export function PortalCiudadano() {
 
   async function actualizarEstado({ conservarError = false } = {}) {
     if (!token) return;
-    claveAcuse.current = null;
     setCargando(true);
     if (!conservarError) setError("");
     try {
@@ -140,6 +135,7 @@ export function PortalCiudadano() {
       });
       const datos = await respuesta.json();
       if (datos.success !== true || !datos.estado) throw new Error("El servidor no devolvió un estado público válido.");
+      claveAcuse.current = null;
       setEstado(datos.estado);
     } catch (fallo) {
       setError(fallo.status === 401 ? "La consulta expiró. Ingresa de nuevo el PIN." : fallo.message);
@@ -165,9 +161,16 @@ export function PortalCiudadano() {
       enlace.download = documento.nombre_archivo || "respuesta.pdf";
       enlace.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 0);
+      setEstado(actual => actual ? {
+        ...actual,
+        documentos: actual.documentos.map(archivo => archivo.id === documento.id
+          ? { ...archivo, descargado: true } : archivo),
+      } : actual);
+      return true;
     } catch (fallo) {
       setError(fallo.status === 401 ? "La consulta expiró. Ingresa de nuevo el PIN." : fallo.message);
       if (fallo.status === 401) limpiarPortal();
+      return false;
     } finally {
       setDescargandoId(null);
     }
@@ -179,12 +182,6 @@ export function PortalCiudadano() {
 
   async function registrarAcuse() {
     if (!token) return false;
-    if (!confirmado) {
-      setMensaje("");
-      setError("Marca «Confirmo que recibí la respuesta» antes de continuar.");
-      checkboxAcuse.current?.focus();
-      return false;
-    }
     if (!claveAcuse.current) claveAcuse.current = crearClaveIdempotencia();
     setCargandoAcuse(true);
     setError("");
@@ -227,8 +224,8 @@ export function PortalCiudadano() {
       await descargar(documento);
       return;
     }
-    const acuseRegistrado = await registrarAcuse();
-    if (acuseRegistrado) await descargar(documento);
+    const descargaCompletada = await descargar(documento);
+    if (descargaCompletada) await registrarAcuse();
   }
 
   const entregado = estado?.estado === "Entregado";
@@ -255,7 +252,10 @@ export function PortalCiudadano() {
       <p>Usa el número del radicado y el PIN que aparecen en tu comprobante. La sesión pública dura 15 minutos y no muestra notas internas.</p>
       <form onSubmit={consultar} className="portal-ciudadano-form" noValidate>
         <label htmlFor="portal-radicado">Número de radicado</label>
-        <input ref={radicadoInput} id="portal-radicado" value={numero} onChange={evento => setNumero(normalizarRadicado(evento.target.value))} required pattern="RAD-[0-9]{8}-[0-9]{4}" autoCapitalize="characters" spellCheck="false" placeholder="RAD-20261203-0001" />
+        <input ref={radicadoInput} id="portal-radicado" value={numero} onChange={evento => setNumero(normalizarRadicado(evento.target.value))} required pattern="RAD-[0-9]{8}-[0-9]{4}" autoCapitalize="characters" spellCheck="false" placeholder="RAD-20261203-0001" aria-describedby="portal-radicado-ayuda" />
+        <small id="portal-radicado-ayuda" className="portal-ciudadano-ayuda-radicado">
+          Revisa con cuidado la fecha y los últimos cuatro números del radicado.
+        </small>
         <label htmlFor="portal-pin">PIN de consulta</label>
         <input ref={pinInput} id="portal-pin" value={pin} onChange={evento => setPin(evento.target.value.replace(/\D/g, "").slice(0, 8))} inputMode="numeric" maxLength={8} pattern="[0-9]{8}" required placeholder="8 dígitos" />
         <button className="entregas-boton entregas-boton--primario" type="submit" disabled={cargando}>{cargando ? "Consultando…" : "Consultar estado"}</button>
@@ -283,15 +283,25 @@ export function PortalCiudadano() {
           </li>;
         })}
       </ol>
-      {puedeAcusar && <section className="portal-ciudadano-acuse" aria-labelledby="portal-acuse-titulo">
-        <h3 id="portal-acuse-titulo">Confirmar recepción digital</h3>
-        <p>Al confirmar, registras que recibiste la respuesta. Esta acción genera un acuse con fecha y hora y cierra el radicado por el canal digital.</p>
-        <label htmlFor="portal-confirmar-acuse"><input ref={checkboxAcuse} id="portal-confirmar-acuse" type="checkbox" checked={confirmado} onChange={evento => setConfirmado(evento.target.checked)} /> Confirmo que recibí la respuesta.</label>
-        {documentos.length ? <p className="portal-ciudadano-acuse-ayuda">Después de marcar la casilla, pulsa «Confirmar y descargar PDF» en el documento que deseas abrir.</p> : <button className="entregas-boton entregas-boton--primario" type="button" onClick={() => registrarAcuse()} disabled={!confirmado || cargandoAcuse}>{cargandoAcuse ? "Registrando…" : "Confirmar recepción digital"}</button>}
+      {estado.respuesta_pendiente_publicacion && <p className="portal-ciudadano-sesion" role="status">
+        La respuesta aún no está publicada oficialmente en el portal. Podrás consultarla aquí cuando Ventanilla o Administración la publique.
+      </p>}
+      {estado.requiere_respuesta === false && <p className="portal-ciudadano-sesion" role="status">
+        Este radicado es informativo. Aquí puedes consultar su seguimiento; no tiene respuesta institucional ni acuse digital.
+      </p>}
+      {puedeAcusar && documentos.length > 0 && <section className="portal-ciudadano-acuse" aria-labelledby="portal-acuse-titulo">
+        <h3 id="portal-acuse-titulo">Entrega por portal web</h3>
+        <p>Al descargarse correctamente al menos un PDF, el portal registra la descarga y confirma automáticamente la recepción. No necesitas descargar todos los documentos.</p>
+        {documentos.some(documento => documento.descargado) && <p className="portal-ciudadano-acuse-ayuda" role="status">
+          Ya descargaste al menos un PDF. {cargandoAcuse ? "Registrando la recepción…" : "Si la confirmación no se completó, puedes reintentarla sin volver a descargar."}
+        </p>}
+        {documentos.some(documento => documento.descargado) && !cargandoAcuse && <button className="entregas-boton entregas-boton--primario" type="button" onClick={() => registrarAcuse()}>
+          Reintentar confirmación de recepción
+        </button>}
       </section>}
       {estado.respuesta_disponible && <section className="portal-ciudadano-documentos" aria-labelledby="portal-documentos-titulo">
         <h3 id="portal-documentos-titulo">Respuesta disponible</h3>
-        {documentos.length ? <ul>{documentos.map(documento => <li key={documento.id}><span className="portal-ciudadano-documento-nombre">{documento.nombre_archivo}</span><button className="entregas-boton entregas-boton--primario" type="button" onClick={() => confirmarYDescargar(documento)} disabled={cargandoAcuse || descargandoId === documento.id}>{descargandoId === documento.id ? "Descargando…" : puedeAcusar ? "Confirmar y descargar PDF" : "Descargar PDF de respuesta"}</button></li>)}</ul> : <p>La respuesta está disponible, pero no tiene documentos adjuntos.</p>}
+        {documentos.length ? <ul>{documentos.map(documento => <li key={documento.id}><span className="portal-ciudadano-documento-nombre">{documento.nombre_archivo}{documento.descargado && <small className="portal-ciudadano-documento-descargado">Descargado</small>}</span><button className="entregas-boton entregas-boton--primario" type="button" onClick={() => confirmarYDescargar(documento)} disabled={cargandoAcuse || descargandoId === documento.id}>{descargandoId === documento.id ? "Descargando…" : puedeAcusar ? "Descargar y confirmar recepción" : "Descargar PDF de respuesta"}</button></li>)}</ul> : <p>La respuesta está disponible, pero no tiene documentos adjuntos. La confirmación digital no está disponible; coordina la entrega por un canal formal.</p>}
       </section>}
       {entregado && <div className="portal-ciudadano-exito" role="status">Este radicado figura como Entregado. La trazabilidad pública conserva la fecha del cierre.</div>}
       <div className="portal-ciudadano-acciones" aria-label="Acciones de la consulta">

@@ -1,9 +1,10 @@
 ---
 id: FEAT-TRAZABILIDAD-ENTREGA-FINAL
 title: Trazabilidad clara de la entrega final
-status: completed
-risk: low
+status: implementing
+risk: high
 repositories:
+  - backend
   - ventanilla
 ---
 
@@ -11,6 +12,8 @@ repositories:
 
 Presentar la entrega final acreditada de un radicado externo como una sola
 actuación comprensible, sin eliminar los eventos técnicos de auditoría.
+Integrar en el mismo historial los eventos del portal ciudadano y los canales
+físicos de entrega.
 
 # Comportamiento
 
@@ -23,6 +26,30 @@ actuación comprensible, sin eliminar los eventos técnicos de auditoría.
 - Una pareja incompleta o que no coincida en actor/minuto permanece visible sin
   inventar ni ocultar información.
 - El backend conserva ambos eventos y no cambia el contrato `/historial`.
+- El seguimiento unificado muestra respuesta registrada, publicación o retiro
+  oficial, acceso ciudadano, descargas por documento y acuse web.
+- El modal de detalle del radicado muestra, en una sección propia, las descargas
+  de PDF y los acuses web confirmados, con su fecha y el canal Portal web.
+- La sección reutiliza la línea de tiempo existente, sin agregar una tarjeta
+  exterior con un estilo distinto.
+- Las descargas y los acuses aparecen en orden cronológico, con segundos para
+  que se distinga la secuencia cuando ocurren dentro del mismo minuto. Sus
+  marcas UTC se convierten a la hora local de Bogotá antes de mostrarse.
+- El encabezado del grupo muestra fecha, hora de Bogotá y actor `Ciudadano`;
+  cada descarga y acuse conserva además su propia hora detallada.
+- La descarga y el acuse se agrupan bajo el actor genérico `Ciudadano` y el
+  canal `Portal web`, con el mismo borde azul de los grupos de actuaciones
+  internas; no se inventa el nombre de quien consulta.
+- Publicación, acceso y descarga no se presentan como entrega final acreditada;
+  solo el acuse web o la acreditación física confirman el cierre.
+- Los eventos de publicación identifican actor/rol y fecha; las descargas
+  identifican cada PDF como máximo una vez.
+- Los eventos `respuesta_publicada_portal` y `respuesta_retirada_portal` tienen
+  títulos específicos en el historial, conservando actor, fecha y motivo.
+- El canal `Portal web` se distingue de correo electrónico, presencial y
+  mensajería, sin duplicar el registro de entrega web existente.
+- El retiro después de un acuse está bloqueado por backend y no altera la
+  entrega final vigente.
 
 # Aceptación
 
@@ -30,6 +57,7 @@ actuación comprensible, sin eliminar los eventos técnicos de auditoría.
 - No se muestra `No registrada en este evento` para la tarjeta de entrega final.
 - Los demás eventos mantienen su contexto de dependencia.
 - La interfaz mantiene accesibilidad, foco y comportamiento responsive.
+- Se conservan idempotencia, límites de acceso y conflictos de entrega `409`.
 
 ## Revisión humana aprobada
 

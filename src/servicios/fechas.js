@@ -44,10 +44,26 @@ export function formatearFechaRadicacion(radicado) {
   }).format(fecha) : "Fecha no válida";
 }
 
-export function formatearFechaHoraLocalBogota(valor) {
+export function formatearFechaHoraLocalBogota(valor, { segundos = false } = {}) {
   if (faltaFecha(valor)) return "Fecha no disponible";
   const fecha = convertirFechaBogota(valor);
   return fecha ? new Intl.DateTimeFormat("es-CO", {
-    timeZone: ZONA, dateStyle: "medium", timeStyle: "short",
+    timeZone: ZONA, dateStyle: "medium", timeStyle: segundos ? "medium" : "short",
+  }).format(fecha) : "Fecha no válida";
+}
+
+export function formatearFechaHoraUtcBogota(valor, { segundos = false } = {}) {
+  if (faltaFecha(valor)) return "Fecha no disponible";
+  const fecha = valor instanceof Date
+    ? (Number.isNaN(valor.getTime()) ? null : new Date(valor.getTime()))
+    : typeof valor === "string"
+      ? convertirFechaBogota(
+          /(?:Z|[+-]\d{2}:?\d{2})$/i.test(valor.trim())
+            ? valor.trim()
+            : `${valor.trim().replace(" ", "T")}Z`,
+        )
+      : null;
+  return fecha ? new Intl.DateTimeFormat("es-CO", {
+    timeZone: ZONA, dateStyle: "medium", timeStyle: segundos ? "medium" : "short",
   }).format(fecha) : "Fecha no válida";
 }
