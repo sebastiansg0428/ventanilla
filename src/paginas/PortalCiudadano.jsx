@@ -252,7 +252,7 @@ export function PortalCiudadano() {
       <p>Usa el número del radicado y el PIN que aparecen en tu comprobante. La sesión pública dura 15 minutos y no muestra notas internas.</p>
       <form onSubmit={consultar} className="portal-ciudadano-form" noValidate>
         <label htmlFor="portal-radicado">Número de radicado</label>
-        <input ref={radicadoInput} id="portal-radicado" value={numero} onChange={evento => setNumero(normalizarRadicado(evento.target.value))} required pattern="RAD-[0-9]{8}-[0-9]{4}" autoCapitalize="characters" spellCheck="false" placeholder="RAD-20261203-0001" aria-describedby="portal-radicado-ayuda" />
+        <input ref={radicadoInput} id="portal-radicado" value={numero} onChange={evento => setNumero(normalizarRadicado(evento.target.value))} required pattern="RAD-[0-9]{8}-[0-9]{4}" autoCapitalize="characters" spellCheck="false" placeholder="RAD-YYYYMMDD-NNNN" aria-describedby="portal-radicado-ayuda" />
         <small id="portal-radicado-ayuda" className="portal-ciudadano-ayuda-radicado">
           Revisa con cuidado la fecha y los últimos cuatro números del radicado.
         </small>

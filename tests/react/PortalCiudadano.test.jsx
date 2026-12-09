@@ -54,6 +54,7 @@ describe("PortalCiudadano", () => {
     const input = screen.getByLabelText("Número de radicado");
 
     expect(input.getAttribute("aria-describedby")).toBe("portal-radicado-ayuda");
+    expect(input.getAttribute("placeholder")).toBe("RAD-YYYYMMDD-NNNN");
     expect(screen.getByText(/Revisa con cuidado la fecha y los últimos cuatro números/)).toBeTruthy();
     fireEvent.change(input, { target: { value: "rad-2026 1204-0063!!extra" } });
 

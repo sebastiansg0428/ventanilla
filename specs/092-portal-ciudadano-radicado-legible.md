@@ -30,6 +30,8 @@ especialmente los números de la fecha y los cuatro dígitos finales.
 
 1. El valor del campo se presenta con caracteres fáciles de comparar.
 2. El campo conserva el formato `RAD-YYYYMMDD-NNNN` y su comportamiento actual.
+   Cuando está vacío, el placeholder muestra ese formato genérico y no un
+   radicado de ejemplo que pueda confundirse con uno real.
 3. La ayuda asociada indica que se revisen la fecha y los últimos cuatro
    números.
 4. En móvil, el texto sigue cabiendo y se puede leer sin desplazamiento
