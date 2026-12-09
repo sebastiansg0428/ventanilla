@@ -237,29 +237,54 @@ export function PortalCiudadano() {
     <main className="portal-ciudadano pagina-contenido">
     <header className="portal-ciudadano-cabecera">
       <div className="portal-ciudadano-identidad">
-        <div>
-          <p className="portal-ciudadano-institucion">Alcaldía Municipal</p>
-          <p className="portal-ciudadano-servicio">Ventanilla Única de Atención Ciudadana</p>
+        <div className="portal-ciudadano-marca">
+          <span className="portal-ciudadano-marca-sello" aria-hidden="true">VU</span>
+          <div>
+            <p className="portal-ciudadano-institucion">Alcaldía Municipal</p>
+            <p className="portal-ciudadano-servicio">Ventanilla Única de Atención Ciudadana</p>
+          </div>
         </div>
-        <span className="portal-ciudadano-insignia">Consulta segura</span>
+        <span className="portal-ciudadano-insignia"><span aria-hidden="true">●</span> Consulta segura</span>
       </div>
-      <p className="portal-ciudadano-antetitulo">GESTIÓN DOCUMENTAL · VENTANILLA ÚNICA</p>
-      <h1>Consulta ciudadana</h1>
-      <p>Consulta los hitos públicos de tu radicado y descarga la respuesta cuando esté disponible.</p>
+      <div className="portal-ciudadano-hero">
+        <div className="portal-ciudadano-hero-copy">
+          <p className="portal-ciudadano-antetitulo">GESTIÓN DOCUMENTAL · VENTANILLA ÚNICA</p>
+          <h1>Consulta ciudadana</h1>
+          <p className="portal-ciudadano-hero-resumen">Sigue el recorrido de tu solicitud, revisa sus hitos públicos y descarga la respuesta cuando esté disponible.</p>
+        </div>
+        <aside className="portal-ciudadano-ruta" aria-labelledby="portal-ruta-titulo">
+          <p id="portal-ruta-titulo" className="portal-ciudadano-ruta-titulo">Ruta de consulta</p>
+          <ol>
+            <li><span>01</span><div><strong>Ingresa</strong><small>Radicado y PIN del comprobante</small></div></li>
+            <li><span>02</span><div><strong>Revisa</strong><small>Hitos y estado del trámite</small></div></li>
+            <li><span>03</span><div><strong>Descarga</strong><small>La respuesta cuando esté publicada</small></div></li>
+          </ol>
+        </aside>
+      </div>
     </header>
     <section className="portal-ciudadano-acceso" aria-labelledby="portal-acceso-titulo">
-      <h2 id="portal-acceso-titulo">Ingresa tus datos de consulta</h2>
-      <p>Usa el número del radicado y el PIN que aparecen en tu comprobante. La sesión pública dura 15 minutos y no muestra notas internas.</p>
-      <form onSubmit={consultar} className="portal-ciudadano-form" noValidate>
-        <label htmlFor="portal-radicado">Número de radicado</label>
-        <input ref={radicadoInput} id="portal-radicado" value={numero} onChange={evento => setNumero(normalizarRadicado(evento.target.value))} required pattern="RAD-[0-9]{8}-[0-9]{4}" autoCapitalize="characters" spellCheck="false" placeholder="RAD-YYYYMMDD-NNNN" aria-describedby="portal-radicado-ayuda" />
-        <small id="portal-radicado-ayuda" className="portal-ciudadano-ayuda-radicado">
-          Revisa con cuidado la fecha y los últimos cuatro números del radicado.
-        </small>
-        <label htmlFor="portal-pin">PIN de consulta</label>
-        <input ref={pinInput} id="portal-pin" value={pin} onChange={evento => setPin(evento.target.value.replace(/\D/g, "").slice(0, 8))} inputMode="numeric" maxLength={8} pattern="[0-9]{8}" required placeholder="8 dígitos" />
-        <button className="entregas-boton entregas-boton--primario" type="submit" disabled={cargando}>{cargando ? "Consultando…" : "Consultar estado"}</button>
-      </form>
+      <div className="portal-ciudadano-acceso-cabecera">
+        <p className="portal-ciudadano-antetitulo">ACCESO AL EXPEDIENTE</p>
+        <h2 id="portal-acceso-titulo">Ingresa tus datos de consulta</h2>
+        <p>Usa el número del radicado y el PIN que aparecen en tu comprobante. La sesión pública dura 15 minutos y no muestra notas internas.</p>
+      </div>
+      <div className="portal-ciudadano-acceso-cuerpo">
+        <form onSubmit={consultar} className="portal-ciudadano-form" noValidate>
+          <label htmlFor="portal-radicado">Número de radicado</label>
+          <input ref={radicadoInput} id="portal-radicado" value={numero} onChange={evento => setNumero(normalizarRadicado(evento.target.value))} required pattern="RAD-[0-9]{8}-[0-9]{4}" autoCapitalize="characters" spellCheck="false" placeholder="RAD-YYYYMMDD-NNNN" aria-describedby="portal-radicado-ayuda" />
+          <small id="portal-radicado-ayuda" className="portal-ciudadano-ayuda-radicado">
+            Revisa con cuidado la fecha y los últimos cuatro números del radicado.
+          </small>
+          <label htmlFor="portal-pin">PIN de consulta</label>
+          <input ref={pinInput} id="portal-pin" value={pin} onChange={evento => setPin(evento.target.value.replace(/\D/g, "").slice(0, 8))} inputMode="numeric" maxLength={8} pattern="[0-9]{8}" required placeholder="8 dígitos" />
+          <button className="entregas-boton entregas-boton--primario" type="submit" disabled={cargando}>{cargando ? "Consultando…" : "Consultar estado"}</button>
+        </form>
+        <aside className="portal-ciudadano-acceso-nota" aria-labelledby="portal-seguridad-titulo">
+          <p className="portal-ciudadano-acceso-nota-etiqueta">Protección de tu consulta</p>
+          <h3 id="portal-seguridad-titulo">Solo tú puedes ver el seguimiento.</h3>
+          <p>El PIN protege la información pública de tu radicado. No compartas este código y conserva el comprobante para futuras consultas.</p>
+        </aside>
+      </div>
       {error && <div className="portal-ciudadano-error" role="alert">{error}</div>}
       {mensaje && <div className="portal-ciudadano-exito" role="status">{mensaje}</div>}
     </section>

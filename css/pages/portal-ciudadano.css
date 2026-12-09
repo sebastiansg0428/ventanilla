@@ -1,59 +1,221 @@
 .portal-ciudadano {
-  width: min(100% - 2rem, 62rem);
-  margin: 3rem auto;
-  color: #173b72;
+  --portal-tinta: #14213d;
+  --portal-azul: #1555d1;
+  --portal-azul-oscuro: #0b2f68;
+  --portal-papel: #f7f8fa;
+  --portal-linea: #d7e0eb;
+  --portal-suave: #eef3f9;
+  --portal-dorado: #e1a928;
+  width: min(100% - 3rem, 68rem);
+  margin: 2.5rem auto 0;
+  color: var(--portal-tinta);
 }
 
-.portal-ciudadano-cabecera { margin-bottom: 1.5rem; }
-.portal-ciudadano-identidad { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .9rem 1rem; border: 1px solid #cbdcf5; border-radius: .8rem; background: #fff; box-shadow: 0 5px 16px rgb(22 61 117 / 6%); margin-bottom: 1.5rem; }
-.portal-ciudadano-institucion, .portal-ciudadano-servicio { margin: 0; }
-.portal-ciudadano-institucion { color: #08285e; font-size: 1rem; font-weight: 800; letter-spacing: .02em; }
-.portal-ciudadano-servicio { color: #526b8e; font-size: .9rem; margin-top: .2rem; }
-.portal-ciudadano-insignia { border: 1px solid #b7d9c5; border-radius: 999px; color: #096b3c; background: #f0fff5; font-size: .82rem; font-weight: 700; padding: .4rem .7rem; white-space: nowrap; }
-.portal-ciudadano-antetitulo { color: #1555d1; font-size: .78rem; font-weight: 700; letter-spacing: .08em; margin: 0 0 .5rem; }
-.portal-ciudadano h1, .portal-ciudadano h2, .portal-ciudadano h3 { color: #08285e; }
-.portal-ciudadano h1 { margin: 0; font-size: clamp(2rem, 4vw, 3rem); }
-.portal-ciudadano-acceso, .portal-ciudadano-resultado { background: #fff; border: 1px solid #cbdcf5; border-radius: 1rem; box-shadow: 0 8px 24px rgb(22 61 117 / 8%); padding: clamp(1rem, 3vw, 1.75rem); margin-top: 1rem; }
-.portal-ciudadano-resultado { scroll-margin-top: 1.25rem; }
-.portal-ciudadano-form { display: grid; gap: .55rem; max-width: 34rem; }
-.portal-ciudadano-form input { min-height: 2.8rem; border: 1px solid #b7cbe8; border-radius: .55rem; padding: .6rem .75rem; font: inherit; color: #173b72; }
-.portal-ciudadano-form #portal-radicado { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: 1.05rem; font-variant-numeric: tabular-nums; letter-spacing: .035em; }
-.portal-ciudadano-ayuda-radicado { color: #526b8e; font-size: .88rem; line-height: 1.4; }
-.portal-ciudadano-form input:focus-visible { outline: 3px solid #f4c542; outline-offset: 2px; border-color: #1555d1; }
-.portal-ciudadano-form button { justify-self: start; margin-top: .5rem; }
-.portal-ciudadano .entregas-boton {
-  min-height: 2.75rem;
-  border: 1px solid #1555d1;
-  border-radius: .65rem;
-  padding: .65rem 1rem;
+.portal-ciudadano-cabecera { margin-bottom: 2.25rem; }
+
+.portal-ciudadano-identidad {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1.25rem;
+  padding: 1rem 1.2rem;
+  border: 1px solid var(--portal-linea);
+  border-top: 3px solid var(--portal-azul-oscuro);
+  border-radius: .85rem;
   background: #fff;
-  color: #1555d1;
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
-  transition: background-color .15s ease, color .15s ease, box-shadow .15s ease, border-color .15s ease;
+  box-shadow: 0 10px 24px rgb(20 33 61 / 7%);
 }
-.portal-ciudadano .entregas-boton:hover:not(:disabled) { background: #eff6ff; }
+
+.portal-ciudadano-marca { display: flex; align-items: center; gap: .8rem; }
+.portal-ciudadano-marca-sello {
+  display: grid;
+  width: 2.35rem;
+  height: 2.35rem;
+  place-items: center;
+  border: 1px solid var(--portal-azul);
+  border-radius: .45rem;
+  color: var(--portal-azul-oscuro);
+  font-size: .72rem;
+  font-weight: 900;
+  letter-spacing: .06em;
+}
+.portal-ciudadano-institucion, .portal-ciudadano-servicio { margin: 0; }
+.portal-ciudadano-institucion { color: var(--portal-azul-oscuro); font-size: .98rem; font-weight: 800; }
+.portal-ciudadano-servicio { color: #53647d; font-size: .86rem; margin-top: .18rem; }
+.portal-ciudadano-insignia {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  border: 1px solid #b7d9c5;
+  border-radius: 999px;
+  color: #096b3c;
+  background: #f0fff5;
+  font-size: .8rem;
+  font-weight: 700;
+  padding: .45rem .75rem;
+  white-space: nowrap;
+}
+.portal-ciudadano-insignia span { font-size: .55rem; }
+
+.portal-ciudadano-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(17rem, .8fr);
+  gap: clamp(2rem, 7vw, 6rem);
+  align-items: end;
+  margin-top: 3.2rem;
+}
+.portal-ciudadano-hero > *,
+.portal-ciudadano-acceso-cuerpo > *,
+.portal-ciudadano-resultado-cabecera > * { min-width: 0; }
+.portal-ciudadano-antetitulo {
+  color: var(--portal-azul);
+  font-size: .72rem;
+  font-weight: 800;
+  letter-spacing: .14em;
+  line-height: 1.4;
+  margin: 0 0 .7rem;
+}
+.portal-ciudadano h1, .portal-ciudadano h2, .portal-ciudadano h3 { color: var(--portal-azul-oscuro); }
+.portal-ciudadano h1 {
+  max-width: 10ch;
+  margin: 0;
+  font-size: clamp(2.55rem, 7vw, 4.5rem);
+  letter-spacing: -.065em;
+  line-height: .98;
+}
+.portal-ciudadano-hero-resumen {
+  max-width: 38rem;
+  margin: 1.25rem 0 0;
+  color: #465875;
+  font-size: clamp(1rem, 1.5vw, 1.15rem);
+  line-height: 1.65;
+}
+
+.portal-ciudadano-ruta {
+  padding: 1.25rem 1.35rem 1.1rem;
+  border-left: 3px solid var(--portal-dorado);
+  background: var(--portal-suave);
+}
+.portal-ciudadano-ruta-titulo {
+  margin: 0 0 .9rem;
+  color: var(--portal-azul-oscuro);
+  font-size: .78rem;
+  font-weight: 800;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+.portal-ciudadano-ruta ol { display: grid; gap: .85rem; padding: 0; margin: 0; list-style: none; }
+.portal-ciudadano-ruta li { display: grid; grid-template-columns: 2rem 1fr; gap: .65rem; align-items: start; }
+.portal-ciudadano-ruta li > span {
+  color: var(--portal-azul);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: .76rem;
+  font-weight: 800;
+  padding-top: .12rem;
+}
+.portal-ciudadano-ruta strong, .portal-ciudadano-ruta small { display: block; }
+.portal-ciudadano-ruta strong { color: var(--portal-tinta); font-size: .88rem; }
+.portal-ciudadano-ruta small { color: #586981; font-size: .78rem; line-height: 1.35; margin-top: .08rem; }
+
+.portal-ciudadano-acceso, .portal-ciudadano-resultado {
+  background: #fff;
+  border: 1px solid var(--portal-linea);
+  border-radius: 1.1rem;
+  box-shadow: 0 14px 32px rgb(20 33 61 / 8%);
+  padding: clamp(1.35rem, 4vw, 2.5rem);
+  margin-top: 1rem;
+}
+.portal-ciudadano-acceso { border-left: 5px solid var(--portal-azul); }
+.portal-ciudadano-acceso-cabecera { max-width: 45rem; }
+.portal-ciudadano-acceso-cabecera .portal-ciudadano-antetitulo { margin-bottom: .55rem; }
+.portal-ciudadano-acceso h2 { margin: 0; font-size: clamp(1.45rem, 3vw, 2.1rem); letter-spacing: -.03em; }
+.portal-ciudadano-acceso-cabecera > p:last-child { color: #53647d; margin: .55rem 0 0; max-width: 54rem; }
+.portal-ciudadano-acceso-cuerpo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(14rem, .65fr);
+  gap: clamp(1.5rem, 5vw, 4rem);
+  align-items: start;
+  margin-top: 1.8rem;
+}
+.portal-ciudadano-form { display: grid; gap: .55rem; max-width: 36rem; }
+.portal-ciudadano-form label { color: var(--portal-azul-oscuro); font-size: .9rem; font-weight: 700; }
+.portal-ciudadano-form input {
+  width: 100%;
+  min-width: 0;
+  min-height: 3.25rem;
+  border: 1px solid #adc4e3;
+  border-radius: .5rem;
+  padding: .7rem .85rem;
+  background: var(--portal-papel);
+  color: var(--portal-tinta);
+  font: inherit;
+}
+.portal-ciudadano-form #portal-radicado {
+  font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .035em;
+}
+.portal-ciudadano-ayuda-radicado { color: #53647d; font-size: .84rem; line-height: 1.45; margin-bottom: .5rem; }
+.portal-ciudadano-form input::placeholder { color: #65748a; opacity: 1; }
+.portal-ciudadano-form input:focus-visible {
+  outline: 3px solid #f4c542;
+  outline-offset: 2px;
+  border-color: var(--portal-azul);
+  background: #fff;
+}
+.portal-ciudadano-form button { justify-self: start; margin-top: .6rem; }
+.portal-ciudadano-acceso-nota {
+  border-top: 1px solid var(--portal-linea);
+  border-bottom: 1px solid var(--portal-linea);
+  padding: 1rem 0;
+}
+.portal-ciudadano-acceso-nota-etiqueta {
+  margin: 0 0 .65rem;
+  color: var(--portal-azul);
+  font-size: .72rem;
+  font-weight: 800;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+.portal-ciudadano-acceso-nota h3 { margin: 0; font-size: 1.1rem; line-height: 1.25; }
+.portal-ciudadano-acceso-nota p:last-child { color: #53647d; font-size: .88rem; line-height: 1.55; margin: .65rem 0 0; }
+
+.portal-ciudadano .entregas-boton {
+  min-height: 2.85rem;
+  border: 1px solid var(--portal-azul);
+  border-radius: .5rem;
+  padding: .7rem 1.05rem;
+  background: #fff;
+  color: var(--portal-azul);
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease, box-shadow .15s ease, border-color .15s ease, transform .15s ease;
+}
+.portal-ciudadano .entregas-boton:hover:not(:disabled) { transform: translateY(-1px); background: #eff6ff; }
 .portal-ciudadano .entregas-boton:focus-visible { outline: 3px solid #f4c542; outline-offset: 2px; }
 .portal-ciudadano .entregas-boton:disabled { cursor: wait; opacity: .65; }
-.portal-ciudadano .entregas-boton--primario { background: #1555d1; color: #fff; box-shadow: 0 4px 10px rgb(21 85 209 / 18%); }
+.portal-ciudadano .entregas-boton--primario { background: var(--portal-azul); color: #fff; box-shadow: 0 5px 12px rgb(21 85 209 / 20%); }
 .portal-ciudadano .entregas-boton--primario:hover:not(:disabled) { background: #0d43af; }
-.portal-ciudadano .entregas-boton--secundario { border-color: #9bb6da; color: #173b72; }
+.portal-ciudadano .entregas-boton--secundario { border-color: #9bb6da; color: var(--portal-tinta); }
 .portal-ciudadano-error, .portal-ciudadano-exito { border-radius: .55rem; padding: .8rem 1rem; margin-top: 1rem; }
 .portal-ciudadano-error { color: #9b1c1c; background: #fff1f1; border: 1px solid #f1aaaa; }
 .portal-ciudadano-exito { color: #096b3c; background: #ecfff4; border: 1px solid #8ae0b2; }
+
+.portal-ciudadano-resultado { scroll-margin-top: 1.25rem; }
 .portal-ciudadano-resultado-cabecera { display: flex; justify-content: space-between; gap: 1rem; align-items: start; }
-.portal-ciudadano-resultado-cabecera h2 { margin: 0; }
+.portal-ciudadano-resultado-cabecera h2 { margin: 0; font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: clamp(1.25rem, 4vw, 1.85rem); letter-spacing: .02em; }
 .portal-ciudadano-resultado-cabecera h2:focus-visible { outline: 3px solid #f4c542; outline-offset: .25rem; border-radius: .2rem; }
-.portal-ciudadano-estado { background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: .5rem; color: #334155; font-weight: 600; padding: .4rem .65rem; white-space: nowrap; }
+.portal-ciudadano-estado { background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: .5rem; color: #334155; font-weight: 700; padding: .4rem .65rem; white-space: nowrap; }
 .portal-ciudadano-sesion { color: #214d83; background: #eff6ff; border: 1px solid #bfd6f4; border-radius: .65rem; padding: .75rem .9rem; margin: 1rem 0 0; font-size: .9rem; }
-.portal-ciudadano-sesion strong { color: #08285e; }
+.portal-ciudadano-sesion strong { color: var(--portal-azul-oscuro); }
 .portal-ciudadano-hitos { position: relative; list-style: none; padding: 0; margin: 1.5rem 0; display: grid; gap: 1rem; }
 .portal-ciudadano-hitos::before { content: ""; position: absolute; left: .58rem; top: .8rem; bottom: .8rem; width: 2px; background: #d7e3f2; }
 .portal-ciudadano-hito { position: relative; display: grid; grid-template-columns: 1.25rem 1fr; gap: .75rem; align-items: start; }
 .portal-ciudadano-hito-marca { width: .85rem; height: .85rem; margin-top: .3rem; border-radius: 50%; background: #cbd5e1; box-shadow: 0 0 0 4px #f1f5f9; }
 .portal-ciudadano-hito--completado .portal-ciudadano-hito-marca { background: #16a765; box-shadow: 0 0 0 4px #dcfce7; }
-.portal-ciudadano-hito--actual .portal-ciudadano-hito-marca { background: #1555d1; box-shadow: 0 0 0 4px #dbeafe; }
+.portal-ciudadano-hito--actual .portal-ciudadano-hito-marca { background: var(--portal-azul); box-shadow: 0 0 0 4px #dbeafe; }
 .portal-ciudadano-hito h3 { margin: 0; font-size: 1rem; }
 .portal-ciudadano-hito p, .portal-ciudadano-hito time { margin: .2rem 0 0; color: #526b8e; font-size: .9rem; }
 .portal-ciudadano-documentos, .portal-ciudadano-acuse { border-top: 1px solid #d9e4f2; padding-top: 1.25rem; margin-top: 1.25rem; }
@@ -65,18 +227,31 @@
 .portal-ciudadano-acuse .entregas-boton { margin-top: .75rem; }
 .portal-ciudadano-acciones { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; margin-top: 1.25rem; }
 .portal-ciudadano-acciones .entregas-boton { width: 100%; }
-.portal-ciudadano-pie { width: min(100% - 2rem, 62rem); margin: 2rem auto 1.5rem; padding: 1.25rem 0; border-top: 1px solid #cbdcf5; color: #526b8e; font-size: .88rem; text-align: center; }
+.portal-ciudadano-pie { width: min(100% - 3rem, 68rem); margin: 2rem auto 1.5rem; padding: 1.25rem 0; border-top: 1px solid var(--portal-linea); color: #526b8e; font-size: .88rem; text-align: center; }
 .portal-ciudadano-pie p { margin: .25rem 0; }
-.portal-ciudadano-pie strong { color: #08285e; }
+.portal-ciudadano-pie strong { color: var(--portal-azul-oscuro); }
+
+@media (max-width: 800px) {
+  .portal-ciudadano-hero, .portal-ciudadano-acceso-cuerpo { grid-template-columns: 1fr; gap: 1.5rem; }
+  .portal-ciudadano-ruta { max-width: 36rem; }
+}
 
 @media (max-width: 600px) {
-  .portal-ciudadano { width: min(100% - 1rem, 62rem); margin: 1.25rem auto; }
+  .portal-ciudadano { width: min(100% - 1rem, 68rem); margin-top: 1rem; }
   .portal-ciudadano-identidad { align-items: stretch; flex-direction: column; }
   .portal-ciudadano-insignia { align-self: start; }
+  .portal-ciudadano-hero { margin-top: 2.25rem; }
+  .portal-ciudadano h1 { font-size: clamp(2.45rem, 14vw, 3.7rem); }
+  .portal-ciudadano-acceso, .portal-ciudadano-resultado { padding: 1.25rem; }
   .portal-ciudadano-resultado-cabecera, .portal-ciudadano-documentos li { flex-direction: column; align-items: stretch; }
   .portal-ciudadano-estado { align-self: start; }
   .portal-ciudadano-documentos li .entregas-boton { width: 100%; }
   .portal-ciudadano-form button, .portal-ciudadano-acciones { width: 100%; }
   .portal-ciudadano-acciones { grid-template-columns: 1fr; }
-  .portal-ciudadano-pie { width: min(100% - 1rem, 62rem); margin-top: 1.25rem; }
+  .portal-ciudadano-pie { width: min(100% - 1rem, 68rem); margin-top: 1.25rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portal-ciudadano .entregas-boton { transition: none; }
+  .portal-ciudadano .entregas-boton:hover:not(:disabled) { transform: none; }
 }

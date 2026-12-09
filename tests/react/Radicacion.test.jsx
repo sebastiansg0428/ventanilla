@@ -103,7 +103,7 @@ describe("radicación React", () => {
       .toEqual(registros.slice(0, 12).map(tipo => tipo.nombre));
     expect(screen.getByText(/7 trámites pendientes de configuración de plazo/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Actualizar trámites" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Reintentar dependencias" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reintentar dependencias remitentes" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Reintentar trámites" })).toBeNull();
     expect(screen.queryByRole("link", { name: /catálogos/i })).toBeNull();
   });

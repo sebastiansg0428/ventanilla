@@ -409,7 +409,6 @@ function FormularioRadicacion({ usuario }) {
                       ))}
                     </select>
                     <small>{estadoCatalogos.dependencias}</small>
-                    <button type="button" onClick={cargarDependencias}>Reintentar dependencias remitentes</button>
                   </CampoFormulario>
                 )}
               </div>
