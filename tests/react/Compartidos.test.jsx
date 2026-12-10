@@ -29,6 +29,7 @@ it.each([
   expect(screen.queryByRole("link", { name: "Radicar documento" }) !== null).toBe(rol !== "funcionario");
   expect(screen.queryByRole("link", { name: "Gestión de usuarios" }) !== null).toBe(rol === "administrador");
   expect(screen.queryByRole("link", { name: "Gestión de catálogos" }) !== null).toBe(rol === "administrador");
+  expect(screen.queryByRole("link", { name: "Dashboard" }) !== null).toBe(rol === "administrador");
   expect(screen.getByRole("navigation").querySelector('[aria-current="page"]')).toBeTruthy();
 });
 

@@ -152,6 +152,36 @@ export async function mockApi(page, {
     }
     if (path === "/api/auth/logout") return jsonResponse(route, { success: true });
     if (path === "/api/auth/login") return jsonResponse(route, { success: true, token: "visual-token", usuario: user });
+    if (path === "/api/dashboard/indicadores") {
+      return jsonResponse(route, {
+        success: true,
+        filtros: { desde: "2026-12-01", hasta: "2026-12-10" },
+        indicadores: {
+          total: 12,
+          pendientes: 5,
+          respondidos: 3,
+          entregados: 2,
+          por_vencer: 1,
+          vencidos: 1,
+          traslados_pendientes: 2,
+          respuestas_externas: 4,
+        },
+        distribuciones: {
+          estados: [
+            { etiqueta: "Pendiente", valor: 5 },
+            { etiqueta: "Respondido", valor: 3 },
+          ],
+          comunicaciones: [
+            { etiqueta: "Externa", valor: 7 },
+            { etiqueta: "Interna", valor: 5 },
+          ],
+          dependencias: [
+            { etiqueta: "Oficina de Planeación", valor: 8 },
+            { etiqueta: "Talento Humano", valor: 4 },
+          ],
+        },
+      });
+    }
     if (path === "/api/dependencias" || path === "/api/dependencias/") {
       return jsonResponse(route, { success: true, dependencias: DEPENDENCIAS });
     }

@@ -40,6 +40,7 @@ export function ProteccionSesion({
   children,
   soloRadicacion = false,
   soloAdministrador = false,
+  mensajeAccesoRestringido = "Solo un administrador puede acceder a esta sección.",
 }) {
   const { verificando, usuario, mensajeError } = usarSesion({ soloRadicacion });
   if (verificando)
@@ -61,7 +62,7 @@ export function ProteccionSesion({
       <main className="auth-shell">
         <section className="auth-card">
           <h1>Acceso restringido</h1>
-          <p>Solo un administrador puede registrar usuarios.</p>
+          <p>{mensajeAccesoRestringido}</p>
           <a href="index.html">Volver al sistema</a>
         </section>
       </main>
@@ -162,6 +163,12 @@ export function EncabezadoAplicacion({ usuario, pantallaActual = "radicar" }) {
           </a>
           {usuario.rol === "administrador" && (
             <>
+              <a
+                aria-current={pantallaActual === "dashboard" ? "page" : undefined}
+                href="dashboard.html"
+              >
+                Dashboard
+              </a>
               <a
                 aria-current={pantallaActual === "usuarios" ? "page" : undefined}
                 href="registro_usuario.html"

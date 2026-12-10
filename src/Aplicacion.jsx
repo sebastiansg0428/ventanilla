@@ -6,6 +6,7 @@ import { PaginaConsultaRadicados } from "./paginas/ConsultaRadicados";
 import { PaginaRadicacion } from "./paginas/Radicacion";
 import { PaginaGestionCatalogos } from "./paginas/GestionCatalogos";
 import { PortalCiudadano } from "./paginas/PortalCiudadano";
+import { PaginaDashboardIndicadores } from "./paginas/DashboardIndicadores";
 
 // Se conservan las cuatro URL que ya usa la aplicación y sus enlaces internos.
 export default function Aplicacion() {
@@ -15,6 +16,8 @@ export default function Aplicacion() {
     return <PaginaRegistroUsuarios />;
   if (nombreArchivoPagina === "catalogos.html")
     return <PaginaGestionCatalogos />;
+  if (nombreArchivoPagina === "dashboard.html")
+    return <PaginaDashboardIndicadores />;
   if (nombreArchivoPagina === "consultar.html" && new URLSearchParams(window.location.search).get("radicado"))
     return <PortalCiudadano />;
   if (nombreArchivoPagina === "consultar.html")

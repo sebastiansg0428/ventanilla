@@ -24,6 +24,26 @@ import {
 } from "../servicios/fechas";
 
 const ESTADOS_POSIBLES = ["Recibido", "En trámite", "Pendiente"];
+const INDICADORES_DASHBOARD = [
+  "total",
+  "pendientes",
+  "respondidos",
+  "entregados",
+  "por_vencer",
+  "vencidos",
+  "traslados_pendientes",
+  "respuestas_externas",
+];
+const ETIQUETAS_INDICADOR = {
+  total: "Todos los radicados",
+  pendientes: "Pendientes",
+  respondidos: "Respondidos",
+  entregados: "Entregados",
+  por_vencer: "Por vencer",
+  vencidos: "Vencidos",
+  traslados_pendientes: "Traslados pendientes",
+  respuestas_externas: "Respuestas externas",
+};
 const NOMBRES_PLANTILLA = {
   general: "Respuesta general",
   informacion: "Entrega de información",
@@ -195,6 +215,18 @@ const esEventoEntrega = (evento) =>
     "entrega_anulada",
     "entrega_estado_restaurado",
   ].includes(evento.event_type);
+
+function obtenerFiltrosInicialesConsulta() {
+  const parametros = new URLSearchParams(window.location.search);
+  const indicador = parametros.get("indicador");
+  const desde = parametros.get("desde");
+  const hasta = parametros.get("hasta");
+  return {
+    indicador: INDICADORES_DASHBOARD.includes(indicador) ? indicador : "total",
+    desde: /^\d{4}-\d{2}-\d{2}$/.test(desde || "") ? desde : "",
+    hasta: /^\d{4}-\d{2}-\d{2}$/.test(hasta || "") ? hasta : "",
+  };
+}
 function identidadActor(evento) {
   if (Number.isSafeInteger(evento.actor_id) && evento.actor_id > 0) {
     return `id:${evento.actor_id}:${evento.actor_name || ""}`;
@@ -329,6 +361,7 @@ function PanelConsulta({ habilitado, id, actual, children }) {
 }
 
 function VistaConsultaRadicados({ usuario }) {
+  const filtrosIniciales = obtenerFiltrosInicialesConsulta();
   const esDependencia = usuario.rol === "funcionario";
   const [pestanaConsulta, setPestanaConsulta] = useState("radicados");
   const pestanaAnterior = useRef("radicados");
@@ -345,6 +378,9 @@ function VistaConsultaRadicados({ usuario }) {
   const [soloHoy, setSoloHoy] = useState(false);
   const [filtroComunicacion, setFiltroComunicacion] = useState("");
   const [busquedaConsulta, setBusquedaConsulta] = useState("");
+  const [indicadorConsulta, setIndicadorConsulta] = useState(filtrosIniciales.indicador);
+  const [fechaDesde, setFechaDesde] = useState(filtrosIniciales.desde);
+  const [fechaHasta, setFechaHasta] = useState(filtrosIniciales.hasta);
   const [navegacion, setNavegacion] = useState({ filtros: "", pagina: 1 });
   const [revisionConsulta, setRevisionConsulta] = useState(0);
   const [paginacion, setPaginacion] = useState({ total: 0, paginas: 0 });
@@ -443,6 +479,15 @@ function VistaConsultaRadicados({ usuario }) {
   const solicitudRespuesta = useRef(0);
   const respuestaEnProceso = useRef(false);
   const urlsRespuestaEnCarga = useRef(new Set());
+  const resultadosRadicados = useRef(null);
+
+  useEffect(() => {
+    if (window.location.hash !== "#resultados-radicados") return;
+    const destino = resultadosRadicados.current;
+    if (!destino) return;
+    destino.scrollIntoView?.({ behavior: "auto", block: "start" });
+    destino.focus({ preventScroll: true });
+  }, []);
 
   useEffect(() => {
     if (pestanaConsulta === "radicados" && pestanaAnterior.current !== "radicados") {
@@ -597,13 +642,19 @@ function VistaConsultaRadicados({ usuario }) {
   }, [textoBusqueda]);
 
   const claveFechaHoy = obtenerFechaBogota(new Date());
-  const filtrosConsulta = new URLSearchParams({
+  const parametrosConsulta = new URLSearchParams({
     busqueda: busquedaConsulta,
     criticos: soloCriticos ? "1" : "0",
     hoy: soloHoy ? "1" : "0",
     tipo_comunicacion: filtroComunicacion,
     presentacion: esDependencia ? "detallada" : "agrupada",
-  }).toString();
+  });
+  if (indicadorConsulta !== "total") {
+    parametrosConsulta.set("indicador", indicadorConsulta);
+  }
+  if (fechaDesde) parametrosConsulta.set("desde", fechaDesde);
+  if (fechaHasta) parametrosConsulta.set("hasta", fechaHasta);
+  const filtrosConsulta = parametrosConsulta.toString();
   const paginaConsulta =
     navegacion.filtros === filtrosConsulta ? navegacion.pagina : 1;
 
@@ -1509,8 +1560,31 @@ function VistaConsultaRadicados({ usuario }) {
   const radicadosHoy = resumenConsulta.hoy;
   const radicadosCriticos = resumenConsulta.criticos;
   const hayFiltrosActivos =
-    soloCriticos || soloHoy || filtroComunicacion || textoBusqueda.trim();
+    soloCriticos ||
+    soloHoy ||
+    filtroComunicacion ||
+    textoBusqueda.trim() ||
+    indicadorConsulta !== "total" ||
+    fechaDesde ||
+    fechaHasta;
   const filtrosActivos = [
+    indicadorConsulta !== "total"
+      ? {
+          key: "indicador",
+          label: `Indicador: ${ETIQUETAS_INDICADOR[indicadorConsulta]}`,
+          onRemove: () => setIndicadorConsulta("total"),
+        }
+      : null,
+    fechaDesde || fechaHasta
+      ? {
+          key: "periodo",
+          label: `Periodo: ${fechaDesde || "inicio"} a ${fechaHasta || "actualidad"}`,
+          onRemove: () => {
+            setFechaDesde("");
+            setFechaHasta("");
+          },
+        }
+      : null,
     soloHoy
       ? {
           key: "hoy",
@@ -1547,6 +1621,9 @@ function VistaConsultaRadicados({ usuario }) {
     setSoloCriticos(false);
     setSoloHoy(false);
     setFiltroComunicacion("");
+    setIndicadorConsulta("total");
+    setFechaDesde("");
+    setFechaHasta("");
   }
 
   function trasladoAprobado() {
@@ -1685,9 +1762,17 @@ function VistaConsultaRadicados({ usuario }) {
         >
           <div className="consult-heading">
             {esDependencia ? (
-              <h2>Listado de documentos recibidos</h2>
+              <h2>
+                {indicadorConsulta === "total"
+                  ? "Listado de documentos recibidos"
+                  : `Radicados: ${ETIQUETAS_INDICADOR[indicadorConsulta]}`}
+              </h2>
             ) : (
-              <h1>Listado de documentos recibidos</h1>
+              <h1>
+                {indicadorConsulta === "total"
+                  ? "Listado de documentos recibidos"
+                  : `Radicados: ${ETIQUETAS_INDICADOR[indicadorConsulta]}`}
+              </h1>
             )}
             {usuario.rol !== "funcionario" && (
               <a href="index.html">← Registrar nuevo radicado</a>
@@ -1866,7 +1951,7 @@ function VistaConsultaRadicados({ usuario }) {
                   ? "Cargando radicados…"
                   : mensajeError
                     ? `No se pudieron cargar radicados. ${mensajeError}`
-                    : `Mostrando ${radicadosVisibles.length} de ${esDependencia ? paginacion.total : resumenConsulta.total}. ${hayFiltrosActivos ? "Hay filtros activos." : "Sin filtros activos."}`}
+                    : `Mostrando ${radicadosVisibles.length} de ${paginacion.total}. ${hayFiltrosActivos ? "Hay filtros activos." : "Sin filtros activos."}`}
               </p>
               {!esDependencia && !cargando && !mensajeError && (
                 <p>{paginacion.total} registros coinciden con los filtros.</p>
@@ -1909,9 +1994,11 @@ function VistaConsultaRadicados({ usuario }) {
             </p>
             <div
               className="table-scroll"
+              id="resultados-radicados"
               role="region"
               aria-label="Listado de radicados"
               tabIndex={0}
+              ref={resultadosRadicados}
             >
               <table
                 id="tabla-radicados"

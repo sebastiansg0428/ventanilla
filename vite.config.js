@@ -15,6 +15,7 @@ export default defineConfig({
         consultar: resolve(root, 'consultar.html'),
         usuarios: resolve(root, 'registro_usuario.html'),
         catalogos: resolve(root, 'catalogos.html'),
+        dashboard: resolve(root, 'dashboard.html'),
       },
     },
   },

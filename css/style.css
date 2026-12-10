@@ -19,6 +19,7 @@
 @import "./pages/respuestas-internas.css";
 @import "./pages/catalogos.css";
 @import "./pages/usuarios.css";
+@import "./pages/dashboard.css";
 
 @import "./layout/shell.css";
 @import "./layout/header.css";

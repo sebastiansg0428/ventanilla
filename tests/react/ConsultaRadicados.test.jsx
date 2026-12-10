@@ -151,6 +151,7 @@ function simularAlerta() {
 
 describe("consulta de radicados React", () => {
   beforeEach(() => {
+    window.history.replaceState({}, "", "/consultar.html");
     const registros = crearRadicados();
     registrosSimulados = registros;
     confirmarSesion.mockReset().mockResolvedValue(usuario);
@@ -194,6 +195,58 @@ describe("consulta de radicados React", () => {
       }
       throw new Error(`Ruta inesperada: ${ruta}`);
     });
+  });
+
+  it("aplica el indicador y el periodo recibidos desde el dashboard", async () => {
+    window.history.replaceState(
+      {},
+      "",
+      "/consultar.html?desde=2026-12-01&hasta=2026-12-10&indicador=pendientes",
+    );
+
+    await abrirConsulta();
+
+    expect(
+      screen.getByRole("heading", { name: "Radicados: Pendientes" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: /Indicador: Pendientes/ }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: /Periodo: 2026-12-01 a 2026-12-10/ }),
+    ).toBeTruthy();
+    expect(
+      solicitarApi.mock.calls.some(([ruta]) =>
+        ruta.includes("indicador=pendientes") &&
+        ruta.includes("desde=2026-12-01") &&
+        ruta.includes("hasta=2026-12-10"),
+      ),
+    ).toBe(true);
+  });
+
+  it("enfoca los resultados cuando llega desde un enlace del dashboard", async () => {
+    window.history.replaceState(
+      {},
+      "",
+      "/consultar.html?desde=2026-12-05&hasta=2026-12-08&indicador=pendientes#resultados-radicados",
+    );
+    const desplazamiento = vi.fn();
+    const desplazamientoOriginal = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = desplazamiento;
+
+    try {
+      await abrirConsulta();
+
+      const resultados = document.querySelector("#resultados-radicados");
+      expect(resultados).toBeTruthy();
+      expect(document.activeElement).toBe(resultados);
+      expect(desplazamiento).toHaveBeenCalledWith({
+        behavior: "auto",
+        block: "start",
+      });
+    } finally {
+      HTMLElement.prototype.scrollIntoView = desplazamientoOriginal;
+    }
   });
 
   it("sincroniza la tabla principal después de abrir una respuesta interna", async () => {
@@ -2455,12 +2508,12 @@ describe("consulta de radicados React", () => {
     const total = resumen.getByRole("button", { name: /Total/ });
 
     await user.click(registradosHoy);
-    await waitFor(() => expect(screen.getByText("Mostrando 2 de 3. Hay filtros activos.")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Mostrando 2 de 2. Hay filtros activos.")).toBeTruthy());
     expect(screen.getByText("RAD-001", { selector: "button" })).toBeTruthy();
     expect(screen.queryByText("RAD-002", { selector: "button" })).toBeNull();
     expect(screen.getByText("RAD-003", { selector: "button" })).toBeTruthy();
     expect(
-      screen.getByText("Mostrando 2 de 3. Hay filtros activos."),
+      screen.getByText("Mostrando 2 de 2. Hay filtros activos."),
     ).toBeTruthy();
     expect(screen.getByLabelText("Quitar filtro Fecha: hoy")).toBeTruthy();
     await user.click(registradosHoy);
@@ -2473,13 +2526,13 @@ describe("consulta de radicados React", () => {
       "externa",
     );
     await user.click(criticos);
-    await waitFor(() => expect(screen.getByText("Mostrando 1 de 3. Hay filtros activos.")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Mostrando 1 de 1. Hay filtros activos.")).toBeTruthy());
 
     expect(screen.getByText("RAD-001", { selector: "button" })).toBeTruthy();
     expect(screen.queryByText("RAD-002", { selector: "button" })).toBeNull();
     expect(screen.queryByText("RAD-003", { selector: "button" })).toBeNull();
     expect(
-      screen.getByText("Mostrando 1 de 3. Hay filtros activos."),
+      screen.getByText("Mostrando 1 de 1. Hay filtros activos."),
     ).toBeTruthy();
     expect(
       screen.getByLabelText("Quitar filtro Críticos: alerta y vencido"),
@@ -2490,7 +2543,7 @@ describe("consulta de radicados React", () => {
     await user.click(
       screen.getByLabelText("Quitar filtro Búsqueda: garcia"),
     );
-    await waitFor(() => expect(screen.getByText("Mostrando 1 de 3. Hay filtros activos.")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Mostrando 1 de 1. Hay filtros activos.")).toBeTruthy());
     expect(screen.getByText("RAD-001", { selector: "button" })).toBeTruthy();
     expect(screen.queryByText("RAD-003", { selector: "button" })).toBeNull();
 
