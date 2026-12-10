@@ -562,9 +562,9 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
             type="button" disabled={cerrado}
             onClick={e => { anularBoton.current = e.currentTarget; setAnularId(registro.id); setRegistrando(false); setMotivo(""); setError(""); }}>Anular registro {registro.id}</button>}
         </article>)}</div>}
-        {historial.eventos_portal?.length > 0 && <section className="entregas-historial entregas-historial--portal" aria-labelledby="entregas-portal-titulo">
-          <h4 id="entregas-portal-titulo">Trazabilidad del portal web</h4>
-          {historial.eventos_portal.map((evento, indice) => <article
+         {historial.eventos_portal?.filter(evento => evento.tipo !== "respuesta_registrada").length > 0 && <section className="entregas-historial entregas-historial--portal" aria-labelledby="entregas-portal-titulo">
+           <h4 id="entregas-portal-titulo">Trazabilidad del portal web</h4>
+           {historial.eventos_portal.filter(evento => evento.tipo !== "respuesta_registrada").map((evento, indice) => <article
             key={`${evento.tipo}:${evento.ocurrido_en_utc}:${indice}`}
             className="entregas-tarjeta entregas-tarjeta--portal">
             <div className="entregas-tarjeta-cabecera">

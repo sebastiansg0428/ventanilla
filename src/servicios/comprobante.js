@@ -232,8 +232,12 @@ export async function crearPdfComprobante(datos) {
 
   dibujarCabecera();
   const portalDisponible = datos.tipo_comunicacion === 'Externa' && datos.portal_url && datos.portal_pin;
+  const tieneRespuesta = Boolean(datos.numero_radicado_respuesta);
+  const altoFichaRadicado = portalDisponible
+    ? (tieneRespuesta ? 44 : 36)
+    : (tieneRespuesta ? 36 : 24);
   documentoPdf.setFillColor(245, 245, 245);
-  documentoPdf.rect(MARGEN_HORIZONTAL, 24, ANCHO_UTIL, portalDisponible ? 36 : 24, 'F');
+  documentoPdf.rect(MARGEN_HORIZONTAL, 24, ANCHO_UTIL, altoFichaRadicado, 'F');
   documentoPdf.setTextColor(0, 0, 0);
   documentoPdf.setFont('helvetica', 'bold');
   documentoPdf.setFontSize(6.6);
@@ -241,10 +245,20 @@ export async function crearPdfComprobante(datos) {
   documentoPdf.setFontSize(9.5);
   documentoPdf.text(String(datos.numero_radicado || ''), MARGEN_HORIZONTAL + 2, 38);
   documentoPdf.setFont('helvetica', 'normal');
-  documentoPdf.setFontSize(6.2);
-  documentoPdf.text(`Fecha y hora: ${datos.fecha_hora || ''}`, MARGEN_HORIZONTAL + 2, 45);
+  let coordenadaFicha = 45;
+  if (tieneRespuesta) {
+    documentoPdf.setFont('helvetica', 'bold');
+    documentoPdf.setFontSize(5.8);
+    documentoPdf.text('RADICADO DE RESPUESTA', MARGEN_HORIZONTAL + 2, coordenadaFicha);
+    documentoPdf.setFont('helvetica', 'normal');
+    documentoPdf.setFontSize(7);
+    documentoPdf.text(String(datos.numero_radicado_respuesta), MARGEN_HORIZONTAL + 2, coordenadaFicha + 5);
+    coordenadaFicha += 11;
+  }
+  documentoPdf.setFontSize(5.8);
+  documentoPdf.text(`Fecha y hora: ${datos.fecha_hora || ''}`, MARGEN_HORIZONTAL + 2, coordenadaFicha);
 
-  let coordenadaY = 55;
+  let coordenadaY = portalDisponible ? (tieneRespuesta ? 72 : 64) : (tieneRespuesta ? 66 : 55);
   if (portalDisponible) {
     const qrX = 70;
     const qrCentroX = qrX + (TAMANO_QR / 2);
@@ -255,7 +269,7 @@ export async function crearPdfComprobante(datos) {
     documentoPdf.setFont('helvetica', 'bold');
     documentoPdf.setFontSize(5.8);
     documentoPdf.text(`PIN de consulta: ${datos.portal_pin}`, qrCentroX, 55, { align: 'center' });
-    coordenadaY = 64;
+    coordenadaY = tieneRespuesta ? 72 : 64;
   }
   const iniciarPagina = () => {
     documentoPdf.addPage([ANCHO_ETIQUETA, ALTO_ETIQUETA], 'portrait');

@@ -914,6 +914,7 @@ function VistaConsultaRadicados({ usuario }) {
                 ...fila,
                 estado: resultado.estado,
                 fecha_respuesta: resultado.fecha_respuesta,
+                numero_radicado_respuesta: resultado.numero_radicado_respuesta || null,
                 semaforo: resultado.semaforo,
               }
             : fila,
@@ -927,6 +928,7 @@ function VistaConsultaRadicados({ usuario }) {
           ...respuestaSeleccionada,
           estado: resultado.estado,
           fecha_respuesta: resultado.fecha_respuesta,
+          numero_radicado_respuesta: resultado.numero_radicado_respuesta || null,
           semaforo: resultado.semaforo,
         },
         { guardada: true },
@@ -2980,10 +2982,11 @@ function VistaConsultaRadicados({ usuario }) {
                       : "Cargar eventos anteriores"}
                   </button>
                 )}
-                {String(radicadoSeleccionado.tipo_comunicacion)
-                  .trim()
-                  .toLowerCase() === "externa" &&
-                  ["Respondido", "Entregado"].includes(
+                   {(trazabilidadPortal.error || trazabilidadPortal.eventos.length > 0) &&
+                     String(radicadoSeleccionado.tipo_comunicacion)
+                   .trim()
+                   .toLowerCase() === "externa" &&
+                   ["Respondido", "Entregado"].includes(
                     String(radicadoSeleccionado.estado).trim(),
                   ) && (
                     <section
@@ -2997,7 +3000,7 @@ function VistaConsultaRadicados({ usuario }) {
                         <p role="status">
                           Cargando descargas y acuses del portal…
                         </p>
-                      )}
+                   )}
                       {trazabilidadPortal.error && (
                         <>
                           <p role="alert">{trazabilidadPortal.error}</p>
@@ -3122,12 +3125,12 @@ function VistaConsultaRadicados({ usuario }) {
                 ref={tituloRespuesta}
                 tabIndex={-1}
               >
-                {vistaRegistroEntrega
-                  ? "Registrar envío/entrega"
-                  : "Respuesta institucional"}{" "}
-                <span className="respuesta-numero">
-                  {respuestaConsultada.radicado.numero_radicado}
-                </span>
+                  {vistaRegistroEntrega
+                    ? "Registrar envío/entrega"
+                    : "Respuesta institucional"}{" "}
+                  <span className="respuesta-numero">
+                    Trámite principal: {respuestaConsultada.radicado.numero_radicado}
+                  </span>
               </h2>
               <button
                 type="button"
@@ -3143,6 +3146,13 @@ function VistaConsultaRadicados({ usuario }) {
               {respuestaConsultada.guardada && !vistaRegistroEntrega && (
                 <p role="status">
                   Respuesta guardada correctamente.
+                  {respuestaConsultada.radicado.numero_radicado_respuesta && (
+                    <>
+                      {" "}
+                      Radicado de respuesta:{" "}
+                      <strong>{respuestaConsultada.radicado.numero_radicado_respuesta}</strong>.
+                    </>
+                  )}
                   {String(respuestaConsultada.radicado.tipo_comunicacion)
                     .trim()
                     .toLowerCase() === "externa" &&
@@ -3206,6 +3216,13 @@ function VistaConsultaRadicados({ usuario }) {
                           respuestaConsultada.fecha_envio,
                         )}
                       />
+                      {respuestaConsultada.numero_radicado_respuesta && (
+                        <CampoDetalle etiqueta="Radicado de respuesta">
+                          <span className="respuesta-numero-valor">
+                            {respuestaConsultada.numero_radicado_respuesta}
+                          </span>
+                        </CampoDetalle>
+                      )}
                       <CampoDetalle etiqueta="Plantilla">
                         <span className="detalle-badge detalle-badge--plantilla">
                           {NOMBRES_PLANTILLA[respuestaConsultada.plantilla] ||
@@ -3260,6 +3277,12 @@ function VistaConsultaRadicados({ usuario }) {
                       <h3 id="respuesta-documentos-titulo">
                         Documentos adjuntos
                       </h3>
+                      {respuestaConsultada.numero_radicado_respuesta && (
+                        <p role="status">
+                          Estos documentos corresponden al radicado de respuesta{" "}
+                          <strong>{respuestaConsultada.numero_radicado_respuesta}</strong>.
+                        </p>
+                      )}
                       {respuestaConsultada.documentos.length ? (
                         <ul className="detalle-archivos">
                           {respuestaConsultada.documentos.map((documento) => (
@@ -3395,7 +3418,7 @@ function VistaConsultaRadicados({ usuario }) {
               <h2 id="respuesta-dialogo-titulo">
                 Respuesta institucional{" "}
                 <span className="respuesta-numero">
-                  {respuestaSeleccionada.numero_radicado}
+                  Trámite principal: {respuestaSeleccionada.numero_radicado}
                 </span>
               </h2>
               <button

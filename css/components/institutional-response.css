@@ -242,6 +242,11 @@
   color: #0f172a;
 }
 
+.respuesta-dialog .respuesta-numero-valor {
+  font-weight: 700;
+  color: #1d4ed8;
+}
+
 .respuesta-dialog .modal-field--ancho {
   grid-column: 1 / -1;
 }

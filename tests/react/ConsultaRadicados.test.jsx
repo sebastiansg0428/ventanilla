@@ -374,6 +374,7 @@ describe("consulta de radicados React", () => {
       if (ruta.endsWith("/documentos")) return respuestaJson({ documentos: [] });
       if (ruta.endsWith("/respuesta")) return respuestaJson({ success: true, respuesta: {
         funcionario_nombre: "Brandon Grajales", dependencia_responsable: "Talento Humano",
+        numero_radicado_respuesta: tipo === "Externa" ? "RAD-20261021-0002" : null,
         fecha_envio: "2026-10-21 11:30:00", contenido: "Respuesta oficial registrada",
         documentos: [{ id: 1, nombre_archivo: "respuesta.pdf", ruta_archivo: "respuestas/archivo.pdf", tamano_bytes: 100 }],
       } });
@@ -404,12 +405,21 @@ describe("consulta de radicados React", () => {
     ));
     const modalRespuesta = document.querySelector(".respuesta-dialog");
     expect(await within(modalRespuesta).findByText("Brandon Grajales")).toBeTruthy();
-    expect(screen.getByRole("dialog", { name: "Respuesta institucional RAD-001" })).toBe(modalRespuesta);
+    expect(screen.getByRole("dialog", {
+      name: "Respuesta institucional Trámite principal: RAD-001",
+    })).toBe(modalRespuesta);
     expect(within(modalRespuesta).getByRole("heading", {
-      name: "Respuesta institucional RAD-001",
-    }).querySelector(".respuesta-numero").textContent).toBe("RAD-001");
+      name: "Respuesta institucional Trámite principal: RAD-001",
+    }).querySelector(".respuesta-numero").textContent).toBe("Trámite principal: RAD-001");
     expect(within(modalRespuesta).getByText("Talento Humano")).toBeTruthy();
     expect(within(modalRespuesta).getByText("Fecha de registro de respuesta").closest(".modal-field").textContent).toContain("2026");
+    if (tipo === "Externa") {
+      expect(within(modalRespuesta).getByText("Radicado de respuesta").closest(".modal-field").textContent)
+        .toContain("RAD-20261021-0002");
+      expect(within(modalRespuesta).queryByRole("button", { name: "Copiar número" })).toBeNull();
+      expect(within(modalRespuesta).getByRole("region", { name: "Documentos adjuntos" }).textContent)
+        .toContain("RAD-20261021-0002");
+    }
     expect(within(modalRespuesta).getByRole("region", { name: "Resumen de la respuesta" })).toBeTruthy();
     expect(within(modalRespuesta).getByText("Sin plantilla").className).toContain("detalle-badge--plantilla");
     const contenido = within(modalRespuesta).getByRole("region", { name: "Contenido de la respuesta" });
@@ -1274,7 +1284,14 @@ describe("consulta de radicados React", () => {
     const original = solicitarApi.getMockImplementation();
     solicitarApi.mockImplementation(async (ruta, opciones = {}) => {
       if (opciones.method === "POST") {
-        return { ok: true, json: async () => ({ success: true, estado: "Respondido" }) };
+        return {
+          ok: true,
+          json: async () => ({
+            success: true,
+            estado: "Respondido",
+            numero_radicado_respuesta: "RAD-20261210-0009",
+          }),
+        };
       }
       if (ruta.endsWith("/respuesta")) return respuestaJson({
         respuesta: { contenido: "Respuesta guardada", documentos: [] },
@@ -1286,6 +1303,15 @@ describe("consulta de radicados React", () => {
     const envio = solicitarApi.mock.calls.find(([, opciones]) => opciones?.method === "POST");
     expect(envio[1].body.getAll("archivos")).toEqual([valido]);
     await waitFor(() => expect(consulta.queryByLabelText(/Documentos de respuesta/)).toBeNull());
+    expect(
+      consulta
+        .getAllByRole("status")
+        .some((elemento) =>
+          /Respuesta guardada correctamente\.\s+Radicado de respuesta:\s+RAD-20261210-0009/.test(
+            elemento.textContent,
+          ),
+        ),
+    ).toBe(true);
   });
 
   it("acepta exactamente 10 MB y limpia el error al reemplazar la selección", async () => {
@@ -1416,10 +1442,13 @@ describe("consulta de radicados React", () => {
   it("comparte encabezado accesible y tarjetas en Responder con nombres PDF largos", async () => {
     const user = userEvent.setup({ delay: null });
     const selector = await abrirRespuesta();
-    const modal = screen.getByRole("dialog", { name: "Respuesta institucional RAD-001" });
+    const modal = screen.getByRole("dialog", {
+      name: "Respuesta institucional Trámite principal: RAD-001",
+    });
     const consulta = within(modal);
-    expect(consulta.getByRole("heading", { name: "Respuesta institucional RAD-001" })
-      .querySelector(".respuesta-numero").textContent).toBe("RAD-001");
+    expect(consulta.getByRole("heading", {
+      name: "Respuesta institucional Trámite principal: RAD-001",
+    }).querySelector(".respuesta-numero").textContent).toBe("Trámite principal: RAD-001");
     const pie = within(modal.querySelector(".modal-footer"));
     const enviar = pie.getByRole("button", { name: "Enviar respuesta" });
     expect(enviar.className).toBe("respuesta-enviar");
@@ -1648,6 +1677,36 @@ describe("consulta de radicados React", () => {
     expect(solicitarApi).toHaveBeenCalledWith(
       "/api/radicados/RAD-001/entregas?pagina=1",
     );
+  });
+
+  it("no muestra un bloque de portal vacío cuando solo existe la respuesta institucional", async () => {
+    registrosSimulados[0].estado = "Respondido";
+    const base = solicitarApi.getMockImplementation();
+    solicitarApi.mockImplementation((ruta, opciones) => {
+      if (ruta === "/api/radicados/RAD-001/entregas?pagina=1") {
+        return Promise.resolve(respuestaJson({
+          success: true,
+          eventos_portal: [],
+        }));
+      }
+      if (ruta === "/api/radicados/RAD-001/documentos") {
+        return Promise.resolve(respuestaJson({ success: true, documentos: [] }));
+      }
+      return base(ruta, opciones);
+    });
+
+    await abrirConsulta();
+    prepararDialogos();
+    await act(async () => {
+      fireEvent.click(screen.getByText("RAD-001", { selector: "button" }));
+    });
+
+    await waitFor(() => expect(solicitarApi).toHaveBeenCalledWith(
+      "/api/radicados/RAD-001/entregas?pagina=1",
+    ));
+    expect(screen.queryByRole("region", {
+      name: "Descargas y acuses digitales",
+    })).toBeNull();
   });
 
   it("identifica la dependencia que respondió en el registro y los adjuntos de respuesta", async () => {

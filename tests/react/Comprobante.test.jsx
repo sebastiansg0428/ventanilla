@@ -52,6 +52,7 @@ it("crea una etiqueta de 100 x 150 mm con radicado y sin código de barras", asy
 
   await expect(crearPdfComprobante({
     numero_radicado: "RAD-20261113-0008",
+    numero_radicado_respuesta: "RAD-20261113-0009",
     fecha_hora: "13/11/2026, 10:36:47 a. m.",
     tipo_comunicacion: "Interna",
     dependencia_remitente: "Talento Humano",
@@ -71,6 +72,8 @@ it("crea una etiqueta de 100 x 150 mm con radicado y sin código de barras", asy
     compress: true,
   });
   expect(textos.some(({ texto }) => texto === "RAD-20261113-0008")).toBe(true);
+  expect(textos.some(({ texto }) => texto === "RADICADO DE RESPUESTA")).toBe(true);
+  expect(textos.some(({ texto }) => texto === "RAD-20261113-0009")).toBe(true);
   expect(textos.some(({ texto }) => texto === "Dependencia remitente:")).toBe(true);
   expect(textos.some(({ texto }) => texto === "Talento Humano")).toBe(true);
   expect(textos.find(({ texto }) => texto === "Tipo de comunicación:")?.estiloFuente).toBe("bold");
