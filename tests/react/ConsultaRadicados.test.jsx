@@ -2701,30 +2701,15 @@ describe("consulta de radicados React", () => {
     expect(screen.getByLabelText("Estado de RAD-002").disabled).toBe(false);
   });
 
-  it("permite Registrar Enterado pendiente, sin Responder ni doble envio", async () => {
+  it("no ofrece cierre manual Enterado mientras hay un traslado pendiente", async () => {
     confirmarSesion.mockResolvedValue({ ...usuario, rol: "funcionario", dependencia_id: 3 });
     Object.assign(registrosSimulados[0], { traslado_pendiente: true, requiere_respuesta: 0 });
-    const cierre = diferida();
-    const base = solicitarApi.getMockImplementation();
-    solicitarApi.mockImplementation((ruta, opciones) => ruta.endsWith("/estado")
-      ? cierre.promise : base(ruta, opciones));
     await abrirConsulta();
     const fila = screen.getByText("RAD-001", { selector: "button" }).closest("tr");
     expect(within(fila).getByLabelText("Estado de RAD-001").disabled).toBe(true);
     expect(within(fila).queryByRole("button", { name: "Responder" })).toBeNull();
-    const enterado = within(fila).getByRole("button", { name: "Registrar Enterado" });
-    await act(async () => { fireEvent.click(enterado); fireEvent.click(enterado); });
-    const puts = solicitarApi.mock.calls.filter(([, o]) => o?.method === "PUT");
-    expect(puts).toHaveLength(1);
-    expect(JSON.parse(puts[0][1].body).estado).toBe("Enterado");
-    expect(within(fila).getByText("Guardando estado…")).toBeTruthy();
-    await act(async () => {
-      Object.assign(registrosSimulados[0], { estado: "Enterado", traslado_pendiente: false });
-      cierre.resolve(respuestaJson({ success: true, estado: "Enterado",
-        fecha_enterado: "2026-11-10 15:00:00", semaforo: { nivel: "completado" } }));
-    });
-    expect(screen.getByLabelText("Estado de RAD-001: Enterado")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Registrar Enterado" })).toBeNull();
+    expect(solicitarApi.mock.calls.some(([, o]) => o?.method === "PUT")).toBe(false);
   });
 
   it.each([
@@ -2841,30 +2826,22 @@ describe("consulta de radicados React", () => {
     expect(alertar).toHaveBeenCalledWith("No se pudo guardar el estado.");
   });
 
-  it("ofrece Enterado sin Responder ni Respondido y bloquea el cierre confirmado", async () => {
+  it("deshabilita Enterado manualmente hasta abrir el documento informativo", async () => {
     const filas = crearRadicados();
     Object.assign(filas[0], { requiere_respuesta: 0, semaforo: { nivel: "sin_respuesta", texto: "No requiere respuesta" } });
-    let confirmar;
+    confirmarSesion.mockResolvedValue({ ...usuario, rol: "funcionario", dependencia_id: 3 });
     const base = solicitarApi.getMockImplementation();
     solicitarApi.mockImplementation(async (ruta, opciones = {}) => {
       if (ruta.startsWith("/api/radicados?")) return paginaRadicados(filas, ruta);
-      if (ruta.endsWith("/estado")) return new Promise(resolve => { confirmar = resolve; });
       return base(ruta, opciones);
     });
     await abrirConsulta();
     const fila = screen.getByText("RAD-001", { selector: "button" }).closest("tr");
     const selector = within(fila).getByLabelText("Estado de RAD-001");
-    expect(Array.from(selector.options).map(o => o.value)).toEqual(["Recibido", "En trámite", "Pendiente", "Enterado"]);
+    expect(Array.from(selector.options).map(o => o.value)).toEqual(["Recibido", "Enterado"]);
+    expect(within(selector).getByRole("option", { name: "Enterado" }).disabled).toBe(true);
     expect(within(fila).queryByRole("button", { name: "Responder" })).toBeNull();
-    fireEvent.change(selector, { target: { value: "Enterado" } });
-    expect(selector.disabled).toBe(true);
-    expect(within(fila).getByText("Guardando estado…")).toBeTruthy();
-    Object.assign(filas[0], { estado: "Enterado", semaforo: { nivel: "completado", texto: "Enterado" } });
-    await act(async () => confirmar(respuestaJson({ success: true, estado: "Enterado",
-      fecha_enterado: "2026-10-21 15:30:00", semaforo: { nivel: "completado", texto: "Enterado" } })));
-    expect(selector.isConnected).toBe(false);
-    expect(within(fila).queryByRole("combobox")).toBeNull();
-    expect(within(fila).getByLabelText("Estado de RAD-001: Enterado")).toBeTruthy();
+    expect(selector.disabled).toBe(false);
     expect(within(fila).queryByRole("button", { name: "Ver respuesta" })).toBeNull();
   });
 
@@ -2882,6 +2859,7 @@ describe("consulta de radicados React", () => {
     await abrirConsulta();
     const selector = screen.getByLabelText("Estado de RAD-001");
     expect(Array.from(selector.options).map(opcion => opcion.value)).toEqual(["Recibido", "Enterado"]);
+    expect(within(selector).getByRole("option", { name: "Enterado" }).disabled).toBe(true);
     expect(selector.disabled).toBe(rol === "ventanilla");
   });
 
@@ -2937,6 +2915,7 @@ describe("consulta de radicados React", () => {
     const evento = await within(modal).findByRole("heading", { name: "Trámite informativo enterado" });
     expect(evento.closest("article").className).toContain("timeline-evento--informativo-finalizado");
     expect(within(modal).getByText("La dependencia destinataria abrió el documento y confirmó que quedó enterada.")).toBeTruthy();
+    expect(within(modal).getByText("Dependencia que confirmó Enterado:")).toBeTruthy();
     expect(modal.textContent).toContain("Estado del radicado: Recibido → Enterado");
     await waitFor(() => expect(screen.getByText("RAD-001", { selector: "button" }).closest("tr").textContent).toContain("Enterado"));
     expect(solicitarApi.mock.calls.filter(([ruta, opciones]) => ruta.endsWith("/estado") && opciones?.method === "PUT")).toHaveLength(1);
@@ -3025,9 +3004,10 @@ describe("consulta de radicados React", () => {
     expect(screen.getByLabelText("Estado de RAD-002: Respondido")).toBeTruthy();
   });
 
-  it("confirma Enterado solo para la asignación global seleccionada", async () => {
+  it("bloquea el cierre manual de cada asignación global informativa", async () => {
     const filas = crearRadicados();
     const global = { ...filas[0], requiere_respuesta: 0, destino_todas_dependencias: 1 };
+    confirmarSesion.mockResolvedValue({ ...usuario, rol: "funcionario", dependencia_id: 3 });
     const asignaciones = [
       { ...global, radicado_dependencia_id: 50, seguimiento_dependencia_nombre: "Planeación" },
       { ...global, radicado_dependencia_id: 51, seguimiento_dependencia_nombre: "Talento Humano" },
@@ -3039,11 +3019,9 @@ describe("consulta de radicados React", () => {
     const botones = await screen.findAllByText("RAD-001", { selector: "button" });
     const primera = botones[0].closest("tr");
     const segunda = botones[1].closest("tr");
-    await act(async () => fireEvent.change(within(primera).getByRole("combobox"), { target: { value: "Enterado" } }));
-    expect(within(primera).queryByRole("combobox")).toBeNull();
+    expect(within(primera).getByRole("option", { name: "Enterado" }).disabled).toBe(true);
     expect(within(segunda).getByRole("combobox").value).toBe("Recibido");
-    const llamada = solicitarApi.mock.calls.find(([ruta, opciones]) =>
-      ruta.endsWith("/estado") && opciones.method === "PUT");
-    expect(JSON.parse(llamada[1].body)).toEqual({ estado: "Enterado", radicado_dependencia_id: 50 });
+    expect(solicitarApi.mock.calls.some(([ruta, opciones]) =>
+      ruta.endsWith("/estado") && opciones?.method === "PUT")).toBe(false);
   });
 });

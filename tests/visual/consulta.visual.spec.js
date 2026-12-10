@@ -73,7 +73,14 @@ test("consulta distingue estado global, respuesta y dependencia responsable", as
   await expect(fila.locator(".semaforo--verde")).toContainText("Completado");
   await fila.getByText(/Ver seguimiento de 3 dependencias/).click();
   const seguimiento = fila.locator(".seguimiento-global");
-  await expect(seguimiento.locator(".seguimiento-estado--respondido")).toHaveText("Respondido");
+  const respondido = seguimiento.locator(".seguimiento-estado--respondido");
+  await expect(respondido).toHaveText("Respondido");
+  await expect(respondido).toHaveCSS("background-color", "rgb(209, 250, 229)");
+  await expect(respondido).toHaveCSS("color", "rgb(6, 95, 70)");
+  const enterado = seguimiento.locator(".seguimiento-estado--enterado");
+  await expect(enterado).toHaveText("Enterado");
+  await expect(enterado).toHaveCSS("background-color", "rgb(237, 233, 254)");
+  await expect(enterado).toHaveCSS("color", "rgb(91, 33, 182)");
   await expect(seguimiento.locator(".seguimiento-global__responsable-badge")).toHaveText("Responsable");
   await assertNoHorizontalOverflow(page);
   assertAllowedCalls(calls, CONSULTA_CALLS);

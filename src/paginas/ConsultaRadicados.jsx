@@ -1355,6 +1355,18 @@ function VistaConsultaRadicados({ usuario }) {
 
   async function cambiarEstado(radicado, nuevoEstado) {
     const clave = claveEstado(radicado);
+    if (
+      ["funcionario", "ventanilla"].includes(usuario.rol) &&
+      !requiereRespuesta(radicado) &&
+      nuevoEstado === "Enterado"
+    ) {
+      setErroresEstado((actual) => ({
+        ...actual,
+        [clave]:
+          "Abre correctamente el documento adjunto para confirmar Enterado.",
+      }));
+      return;
+    }
     if (estadoBloqueadoPorTraslado(radicado) && nuevoEstado !== "Enterado") {
       setErroresEstado((actual) => ({
         ...actual,
@@ -2109,9 +2121,10 @@ function VistaConsultaRadicados({ usuario }) {
                                         usuario.rol,
                                       ) &&
                                         !requiereRespuesta(radicado) &&
-                                        !["Recibido", "Enterado"].includes(
-                                          estadoPosible,
-                                        ))
+                                        (estadoPosible === "Enterado" ||
+                                          !["Recibido", "Enterado"].includes(
+                                            estadoPosible,
+                                          )))
                                     }
                                   >
                                     {estadoPosible}
@@ -2126,19 +2139,6 @@ function VistaConsultaRadicados({ usuario }) {
                                 <small role="status">
                                   Traslado pendiente de decisión
                                 </small>
-                                {!requiereRespuesta(radicado) && (
-                                  <button
-                                    type="button"
-                                    disabled={
-                                      guardandoEstados[claveEstado(radicado)]
-                                    }
-                                    onClick={() =>
-                                      cambiarEstado(radicado, "Enterado")
-                                    }
-                                  >
-                                    Registrar Enterado
-                                  </button>
-                                )}
                               </>
                             )}
                           {guardandoEstados[claveEstado(radicado)] && (
@@ -2779,9 +2779,15 @@ function VistaConsultaRadicados({ usuario }) {
                                     ) : (
                                       <p className="timeline-dato">
                                         <strong>
-                                          {CONTEXTO_DEPENDENCIA[
-                                            evento.event_type
-                                          ] || "Dependencia asociada al evento"}
+                                          {esCierreInformativo(
+                                            evento,
+                                            radicadoSeleccionado,
+                                          )
+                                            ? "Dependencia que confirmó Enterado"
+                                            : CONTEXTO_DEPENDENCIA[
+                                                evento.event_type
+                                              ] ||
+                                              "Dependencia asociada al evento"}
                                           :
                                         </strong>{" "}
                                         {evento.dependencia_nombre ||
