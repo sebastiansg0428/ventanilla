@@ -10,6 +10,7 @@ import {
 const DASHBOARD_CALLS = [
   /^GET \/api\/auth\/me$/,
   /^GET \/api\/dashboard\/indicadores\?/,
+  /^GET \/api\/dashboard\/opciones-exportacion$/,
 ];
 
 test("dashboard administrativo conserva indicadores, filtros y distribuciones", async ({ page }) => {
@@ -23,7 +24,9 @@ test("dashboard administrativo conserva indicadores, filtros y distribuciones", 
     "rgb(29, 78, 216)",
   );
   await expect(page.getByText("Radicados recibidos")).toBeVisible();
-  await expect(page.getByText("Oficina de Planeación")).toBeVisible();
+  await expect(
+    page.locator(".dashboard-distribucion").getByText("Oficina de Planeación"),
+  ).toBeVisible();
   await expect(page.getByRole("link", { name: "Ver radicados" }).first()).toBeVisible();
   await expect(page.getByLabel("Desde")).toBeVisible();
   await assertVisibleFocus(page, page.getByRole("button", { name: "Actualizar indicadores" }));

@@ -8,20 +8,58 @@ import {
 import { solicitarApi } from "../servicios/api";
 import { obtenerFechaBogota } from "../servicios/fechas";
 
+const ESTADOS_EXPORTACION = [
+  ["", "Todos los estados"],
+  ["pendientes", "Pendientes (recibido, en trámite y pendiente)"],
+  ["Respondido", "Respondido"],
+  ["Entregado", "Entregado"],
+  ["Enterado", "Enterado"],
+];
+
+const EVENTOS_AUDITORIA = [
+  "radicado_creado",
+  "radicado_asignado",
+  "documentos_radicado_adjuntados",
+  "documento_original_abierto",
+  "estado_cambiado",
+  "respuesta_enviada",
+  "documentos_respuesta_adjuntados",
+  "termino_ampliado",
+  "regla_respuesta_aplicada",
+  "traslado_solicitado",
+  "traslado_aprobado",
+  "traslado_rechazado",
+  "traslado_cancelado",
+  "entrega_registrada",
+  "entrega_anulada",
+  "respuesta_interna_abierta",
+  "entrega_acreditada",
+  "entrega_estado_restaurado",
+  "respuesta_publicada_portal",
+  "respuesta_retirada_portal",
+];
+
 function obtenerFiltrosIniciales() {
   const hoy = obtenerFechaBogota(new Date()) || new Date().toISOString().slice(0, 10);
   const filtrosPredeterminados = { desde: `${hoy.slice(0, 7)}-01`, hasta: hoy };
   const parametros = new URLSearchParams(window.location.search);
   const desde = parametros.get("desde");
   const hasta = parametros.get("hasta");
+  const filtrosAvanzados = {
+    estado: parametros.get("estado") || "",
+    dependencia_id: parametros.get("dependencia_id") || "",
+    tipo_comunicacion: parametros.get("tipo_comunicacion") || "",
+    actor_id: parametros.get("actor_id") || "",
+    evento: parametros.get("evento") || "",
+  };
   if (
     /^\d{4}-\d{2}-\d{2}$/.test(desde || "") &&
     /^\d{4}-\d{2}-\d{2}$/.test(hasta || "") &&
     desde <= hasta
   ) {
-    return { desde, hasta };
+    return { desde, hasta, ...filtrosAvanzados };
   }
-  return filtrosPredeterminados;
+  return { ...filtrosPredeterminados, ...filtrosAvanzados };
 }
 
 function enlaceConsulta(filtros, indicador) {
@@ -45,6 +83,17 @@ function formatearFechaDashboard(fecha) {
     .replace(".", "");
 }
 
+function parametrosExportacion(filtros) {
+  const parametros = new URLSearchParams({
+    desde: filtros.desde,
+    hasta: filtros.hasta,
+  });
+  ["estado", "dependencia_id", "tipo_comunicacion", "actor_id", "evento"].forEach((campo) => {
+    if (filtros[campo]) parametros.set(campo, filtros[campo]);
+  });
+  return parametros;
+}
+
 export function PaginaDashboardIndicadores() {
   return (
     <ProteccionSesion
@@ -63,6 +112,10 @@ function VistaDashboardIndicadores({ usuario }) {
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [errorFiltros, setErrorFiltros] = useState("");
+  const [descargando, setDescargando] = useState(false);
+  const [errorExportacion, setErrorExportacion] = useState("");
+  const [opcionesFiltros, setOpcionesFiltros] = useState({ dependencias: [], usuarios: [] });
+  const [errorOpciones, setErrorOpciones] = useState("");
 
   useEffect(() => {
     if (usuario.rol !== "administrador") {
@@ -91,6 +144,26 @@ function VistaDashboardIndicadores({ usuario }) {
     };
   }, [filtrosAplicados, usuario.rol]);
 
+  useEffect(() => {
+    if (usuario.rol !== "administrador") return;
+    let activo = true;
+    solicitarApi("/api/dashboard/opciones-exportacion")
+      .then(async (respuesta) => {
+        const resultado = await respuesta.json();
+        if (!activo) return;
+        setOpcionesFiltros({
+          dependencias: resultado?.dependencias || [],
+          usuarios: resultado?.usuarios || [],
+        });
+      })
+      .catch((fallo) => {
+        if (activo) setErrorOpciones(fallo.message);
+      });
+    return () => {
+      activo = false;
+    };
+  }, [usuario.rol]);
+
   function aplicarFiltros(evento) {
     evento.preventDefault();
     if (filtros.desde > filtros.hasta) {
@@ -101,12 +174,45 @@ function VistaDashboardIndicadores({ usuario }) {
     const url = new URL(window.location.href);
     url.searchParams.set("desde", filtros.desde);
     url.searchParams.set("hasta", filtros.hasta);
+    ["estado", "dependencia_id", "tipo_comunicacion", "actor_id", "evento"].forEach((campo) => {
+      if (filtros[campo]) url.searchParams.set(campo, filtros[campo]);
+      else url.searchParams.delete(campo);
+    });
     window.history.replaceState(
       window.history.state,
       "",
       `${url.pathname}${url.search}${url.hash}`,
     );
     setFiltrosAplicados({ ...filtros });
+    setErrorExportacion("");
+  }
+
+  async function descargarInforme() {
+    if (filtros.desde > filtros.hasta) {
+      setErrorFiltros("La fecha inicial no puede ser posterior a la fecha final.");
+      return;
+    }
+    setDescargando(true);
+    setErrorExportacion("");
+    try {
+      const parametros = parametrosExportacion(filtros);
+      const respuesta = await solicitarApi(`/api/dashboard/exportar.xlsx?${parametros.toString()}`, {
+        cache: "no-store",
+      });
+      const archivo = await respuesta.blob();
+      const url = URL.createObjectURL(archivo);
+      const enlace = document.createElement("a");
+      enlace.href = url;
+      enlace.download = `informe_dashboard_${filtros.desde}_${filtros.hasta}.xlsx`;
+      document.body.appendChild(enlace);
+      enlace.click();
+      enlace.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    } catch (fallo) {
+      setErrorExportacion(fallo.message);
+    } finally {
+      setDescargando(false);
+    }
   }
 
   const indicadores = datos?.indicadores || {};
@@ -173,6 +279,100 @@ function VistaDashboardIndicadores({ usuario }) {
               {cargando ? "Consultando…" : "Actualizar indicadores"}
             </button>
           </form>
+          <div className="dashboard-filtros-avanzados">
+            <div>
+              <p className="dashboard-kicker">Informe Excel</p>
+              <h3>Filtros avanzados</h3>
+            </div>
+            <div className="dashboard-filtros-avanzados__grid">
+              <label>
+                Estado
+                <select
+                  value={filtros.estado}
+                  onChange={(evento) =>
+                    setFiltros((actual) => ({ ...actual, estado: evento.target.value }))
+                  }
+                >
+                  {ESTADOS_EXPORTACION.map(([valor, etiqueta]) => (
+                    <option key={valor || "todos"} value={valor}>{etiqueta}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Dependencia
+                <select
+                  value={filtros.dependencia_id}
+                  onChange={(evento) =>
+                    setFiltros((actual) => ({ ...actual, dependencia_id: evento.target.value }))
+                  }
+                >
+                  <option value="">Todas las dependencias</option>
+                  {opcionesFiltros.dependencias.map((dependencia) => (
+                    <option key={dependencia.id} value={dependencia.id}>{dependencia.nombre}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Tipo de comunicación
+                <select
+                  value={filtros.tipo_comunicacion}
+                  onChange={(evento) =>
+                    setFiltros((actual) => ({ ...actual, tipo_comunicacion: evento.target.value }))
+                  }
+                >
+                  <option value="">Todos los tipos</option>
+                  <option value="externa">Externa</option>
+                  <option value="interna">Interna</option>
+                </select>
+              </label>
+              <label>
+                Usuario o actor
+                <select
+                  value={filtros.actor_id}
+                  onChange={(evento) =>
+                    setFiltros((actual) => ({ ...actual, actor_id: evento.target.value }))
+                  }
+                >
+                  <option value="">Todos los usuarios</option>
+                  {opcionesFiltros.usuarios.map((usuarioOpcion) => (
+                    <option key={usuarioOpcion.id} value={usuarioOpcion.id}>
+                      {usuarioOpcion.nombre} ({usuarioOpcion.rol})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Evento de auditoría
+                <select
+                  value={filtros.evento}
+                  onChange={(evento) =>
+                    setFiltros((actual) => ({ ...actual, evento: evento.target.value }))
+                  }
+                >
+                  <option value="">Todos los eventos</option>
+                  {EVENTOS_AUDITORIA.map((evento) => (
+                    <option key={evento} value={evento}>{evento}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <p className="dashboard-filtros-avanzados__ayuda">
+              El informe Excel usa las selecciones actuales y conserva la trazabilidad de los radicados seleccionados.
+            </p>
+          </div>
+          <div className="dashboard-exportacion">
+            <button
+              type="button"
+              className="dashboard-boton-exportar"
+              onClick={descargarInforme}
+              disabled={cargando || !datos || descargando}
+            >
+              {descargando ? "Generando informe…" : "Descargar informe Excel"}
+            </button>
+            <p>Incluye resumen, radicados, auditoría y alertas en hojas separadas.</p>
+          </div>
+          {errorOpciones && <p className="dashboard-advertencia" role="status">{errorOpciones}</p>}
+          {errorExportacion && <p className="dashboard-error" role="alert">{errorExportacion}</p>}
           {errorFiltros && <p className="dashboard-error" role="alert">{errorFiltros}</p>}
         </section>
 

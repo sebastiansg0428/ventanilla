@@ -6,6 +6,9 @@ const webServer = process.env.VISUAL_SERVER_MANAGED === "1" ? undefined : {
   reuseExistingServer: false,
   timeout: 120_000,
 };
+const reporter = process.env.VISUAL_HTML_REPORT === "1"
+  ? [["list"], ["html", { outputFolder: "playwright-report", open: "never" }]]
+  : [["list"]];
 
 export default defineConfig({
   testDir: "./tests/visual",
@@ -13,7 +16,7 @@ export default defineConfig({
   expect: { timeout: 5_000 },
   fullyParallel: false,
   workers: 1,
-  reporter: [["list"], ["html", { outputFolder: "playwright-report", open: "never" }]],
+  reporter,
   use: {
     baseURL: "http://127.0.0.1:5173",
     browserName: "chromium",

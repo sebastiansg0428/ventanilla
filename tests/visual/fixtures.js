@@ -182,6 +182,13 @@ export async function mockApi(page, {
         },
       });
     }
+    if (path === "/api/dashboard/opciones-exportacion") {
+      return jsonResponse(route, {
+        success: true,
+        dependencias: DEPENDENCIAS,
+        usuarios: [{ id: 4, nombre: "Usuario Visual", rol: "funcionario", activo: 1 }],
+      });
+    }
     if (path === "/api/dependencias" || path === "/api/dependencias/") {
       return jsonResponse(route, { success: true, dependencias: DEPENDENCIAS });
     }

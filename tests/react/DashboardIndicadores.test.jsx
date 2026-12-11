@@ -39,7 +39,11 @@ function respuestaDashboard() {
 }
 
 beforeEach(() => {
-  window.history.replaceState({}, "", "/dashboard.html");
+  window.history.replaceState(
+    {},
+    "",
+    "/dashboard.html?desde=2026-12-01&hasta=2026-12-10",
+  );
   confirmarSesion.mockResolvedValue({
     id: 1,
     nombre: "Administrador",
@@ -143,6 +147,37 @@ it("identifica los campos de fecha del dashboard", async () => {
   expect(screen.getByLabelText("Desde").getAttribute("name")).toBe("desde");
   expect(screen.getByLabelText("Hasta").getAttribute("id")).toBe("dashboard-hasta");
   expect(screen.getByLabelText("Hasta").getAttribute("name")).toBe("hasta");
+});
+
+it("descarga el informe Excel con el periodo aplicado", async () => {
+  const respuestaExcel = {
+    ok: true,
+    headers: new Headers({
+      "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    }),
+    blob: async () => new Blob(["excel"]),
+  };
+  solicitarApi.mockImplementation((ruta) => (
+    ruta.startsWith("/api/dashboard/exportar.xlsx")
+      ? Promise.resolve(respuestaExcel)
+      : Promise.resolve(respuestaDashboard())
+  ));
+  globalThis.URL.createObjectURL = vi.fn(() => "blob:informe");
+  globalThis.URL.revokeObjectURL = vi.fn();
+
+  render(<PaginaDashboardIndicadores />);
+  await screen.findByText("Radicados recibidos");
+  fireEvent.change(screen.getByLabelText("Estado"), {
+    target: { value: "pendientes" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Descargar informe Excel" }));
+
+  await waitFor(() =>
+    expect(solicitarApi).toHaveBeenCalledWith(
+      "/api/dashboard/exportar.xlsx?desde=2026-12-01&hasta=2026-12-10&estado=pendientes",
+      { cache: "no-store" },
+    ),
+  );
 });
 
 it("restringe la vista aunque se intente abrir con Ventanilla", async () => {

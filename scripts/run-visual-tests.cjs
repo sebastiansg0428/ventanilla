@@ -82,13 +82,34 @@ async function terminarArbol(proceso, etiqueta) {
     const pid = proceso.pid;
     const cierre = esperarProceso(proceso);
     if (process.platform === 'win32') {
-        await ejecutarComando('taskkill', ['/pid', String(pid), '/t', '/f']);
+        try {
+            proceso.kill();
+        } catch {
+            // El proceso pudo finalizar entre la comprobación y el cierre.
+        }
+        const cerroRapido = await Promise.race([
+            cierre.then(() => true, () => true),
+            esperar(1_500).then(() => false)
+        ]);
+        if (!cerroRapido) {
+            await Promise.race([
+                ejecutarComando('taskkill', ['/pid', String(pid), '/t', '/f']),
+                esperar(5_000)
+            ]);
+        }
     } else {
         proceso.kill('SIGTERM');
     }
 
     try {
-        await cierre;
+        await Promise.race([
+            cierre,
+            esperar(5_000).then(() => {
+                if (proceso.exitCode === null) {
+                    throw new Error('el proceso no confirmó su cierre');
+                }
+            })
+        ]);
     } catch (error) {
         throw new Error('No se pudo cerrar ' + etiqueta + ' (PID ' + pid + '): ' + error.message);
     }
