@@ -33,6 +33,18 @@ function enlaceConsulta(filtros, indicador) {
   return `consultar.html?${parametros.toString()}#resultados-radicados`;
 }
 
+function formatearFechaDashboard(fecha) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha || "")) return fecha;
+  return new Intl.DateTimeFormat("es-CO", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  })
+    .format(new Date(`${fecha}T00:00:00Z`))
+    .replace(".", "");
+}
+
 export function PaginaDashboardIndicadores() {
   return (
     <ProteccionSesion
@@ -117,13 +129,18 @@ function VistaDashboardIndicadores({ usuario }) {
           </p>
         </header>
 
-        <section className="dashboard-panel" aria-labelledby="dashboard-filtros-titulo">
+        <section
+          className="dashboard-panel dashboard-panel--filters"
+          aria-labelledby="dashboard-filtros-titulo"
+        >
           <div className="dashboard-section-heading">
             <div>
               <p className="dashboard-kicker">Periodo de análisis</p>
               <h2 id="dashboard-filtros-titulo">Filtrar indicadores</h2>
             </div>
-            <p>Las fechas usan la zona horaria de Bogotá.</p>
+            <p className="dashboard-section-heading__meta">
+              Las fechas usan la zona horaria de Bogotá.
+            </p>
           </div>
           <form className="dashboard-filtros" onSubmit={aplicarFiltros}>
             <label>
@@ -164,25 +181,77 @@ function VistaDashboardIndicadores({ usuario }) {
 
         {datos && !error && (
           <>
-            <section className="dashboard-panel" aria-labelledby="dashboard-resumen-titulo">
+            <section
+              className="dashboard-panel dashboard-panel--summary"
+              aria-labelledby="dashboard-resumen-titulo"
+            >
               <div className="dashboard-section-heading">
                 <div>
                   <p className="dashboard-kicker">Resumen global</p>
                   <h2 id="dashboard-resumen-titulo">Indicadores principales</h2>
                 </div>
-                <p>
-                  {datos.filtros.desde} a {datos.filtros.hasta}
+                <p className="dashboard-section-heading__meta dashboard-periodo">
+                  {formatearFechaDashboard(datos.filtros.desde)} –{" "}
+                  {formatearFechaDashboard(datos.filtros.hasta)}
                 </p>
               </div>
               <div className="dashboard-indicadores" aria-label="Indicadores globales">
-                <TarjetaIndicador etiqueta="Radicados recibidos" valor={indicadores.total} href={enlaceConsulta(filtrosAplicados, "total")} />
-                <TarjetaIndicador etiqueta="Pendientes" valor={indicadores.pendientes} variante="azul" href={enlaceConsulta(filtrosAplicados, "pendientes")} />
-                <TarjetaIndicador etiqueta="Respondidos" valor={indicadores.respondidos} variante="verde" href={enlaceConsulta(filtrosAplicados, "respondidos")} />
-                <TarjetaIndicador etiqueta="Entregados" valor={indicadores.entregados} variante="verde" href={enlaceConsulta(filtrosAplicados, "entregados")} />
-                <TarjetaIndicador etiqueta="Por vencer" valor={indicadores.por_vencer} variante="amarillo" href={enlaceConsulta(filtrosAplicados, "por_vencer")} />
-                <TarjetaIndicador etiqueta="Vencidos" valor={indicadores.vencidos} variante="rojo" href={enlaceConsulta(filtrosAplicados, "vencidos")} />
-                <TarjetaIndicador etiqueta="Traslados pendientes" valor={indicadores.traslados_pendientes} variante="morado" href={enlaceConsulta(filtrosAplicados, "traslados_pendientes")} />
-                <TarjetaIndicador etiqueta="Respuestas externas" valor={indicadores.respuestas_externas} href={enlaceConsulta(filtrosAplicados, "respuestas_externas")} />
+                <div className="dashboard-indicadores-grupo">
+                  <h3>Flujo general</h3>
+                  <div className="dashboard-indicadores-grupo__grid">
+                    <TarjetaIndicador
+                      etiqueta="Radicados recibidos"
+                      valor={indicadores.total}
+                      href={enlaceConsulta(filtrosAplicados, "total")}
+                    />
+                    <TarjetaIndicador
+                      etiqueta="Pendientes"
+                      valor={indicadores.pendientes}
+                      variante="azul"
+                      href={enlaceConsulta(filtrosAplicados, "pendientes")}
+                    />
+                    <TarjetaIndicador
+                      etiqueta="Respondidos"
+                      valor={indicadores.respondidos}
+                      variante="verde"
+                      href={enlaceConsulta(filtrosAplicados, "respondidos")}
+                    />
+                    <TarjetaIndicador
+                      etiqueta="Entregados"
+                      valor={indicadores.entregados}
+                      variante="verde"
+                      href={enlaceConsulta(filtrosAplicados, "entregados")}
+                    />
+                  </div>
+                </div>
+                <div className="dashboard-indicadores-grupo">
+                  <h3>Atención requerida</h3>
+                  <div className="dashboard-indicadores-grupo__grid">
+                    <TarjetaIndicador
+                      etiqueta="Por vencer"
+                      valor={indicadores.por_vencer}
+                      variante="amarillo"
+                      href={enlaceConsulta(filtrosAplicados, "por_vencer")}
+                    />
+                    <TarjetaIndicador
+                      etiqueta="Vencidos"
+                      valor={indicadores.vencidos}
+                      variante="rojo"
+                      href={enlaceConsulta(filtrosAplicados, "vencidos")}
+                    />
+                    <TarjetaIndicador
+                      etiqueta="Traslados pendientes"
+                      valor={indicadores.traslados_pendientes}
+                      variante="morado"
+                      href={enlaceConsulta(filtrosAplicados, "traslados_pendientes")}
+                    />
+                    <TarjetaIndicador
+                      etiqueta="Respuestas externas"
+                      valor={indicadores.respuestas_externas}
+                      href={enlaceConsulta(filtrosAplicados, "respuestas_externas")}
+                    />
+                  </div>
+                </div>
               </div>
             </section>
 
@@ -199,7 +268,7 @@ function VistaDashboardIndicadores({ usuario }) {
   );
 }
 
-function TarjetaIndicador({ etiqueta, valor = 0, variante = "", href }) {
+function TarjetaIndicador({ etiqueta, valor = 0, variante = "azul", href }) {
   return (
     <article className={`dashboard-indicador dashboard-indicador--${variante}`}>
       <span>{etiqueta}</span>

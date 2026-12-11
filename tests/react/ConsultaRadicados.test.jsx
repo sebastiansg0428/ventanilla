@@ -2857,9 +2857,11 @@ describe("consulta de radicados React", () => {
     await act(async () => fireEvent.change(screen.getByLabelText("Estado de RAD-001"),
       { target: { value: "En trámite" } }));
     const selector = screen.getByLabelText("Estado de RAD-001");
-    expect(selector.value).toBe("Recibido");
-    expect(selector.disabled).toBe(true);
-    expect(consultas()).toBeGreaterThan(anteriores);
+    await waitFor(() => {
+      expect(selector.value).toBe("Recibido");
+      expect(selector.disabled).toBe(true);
+      expect(consultas()).toBeGreaterThan(anteriores);
+    });
     expect(alertar).toHaveBeenCalledWith("Traslado pendiente de decisión. No puedes cambiar el estado.");
     const fila = selector.closest("tr");
     expect(within(fila).getByRole("alert").textContent).toContain("No puedes cambiar el estado");
@@ -2867,9 +2869,11 @@ describe("consulta de radicados React", () => {
     await act(async () => fireEvent.click(screen.getByRole("tab", { name: "Traslados" })));
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Actualizar traslados" })));
     await act(async () => fireEvent.click(screen.getByRole("tab", { name: "Radicados" })));
-    expect(screen.getByLabelText("Estado de RAD-001").disabled).toBe(false);
-    expect(screen.getByLabelText("Estado de RAD-001").value).toBe("Recibido");
-    expect(screen.queryByText("Traslado pendiente de decisión")).toBeNull();
+    await waitFor(() => {
+      expect(screen.getByLabelText("Estado de RAD-001").disabled).toBe(false);
+      expect(screen.getByLabelText("Estado de RAD-001").value).toBe("Recibido");
+      expect(screen.queryByText("Traslado pendiente de decisión")).toBeNull();
+    });
   });
 
   it("envía un cambio de estado y muestra el estado confirmado por el servidor", async () => {

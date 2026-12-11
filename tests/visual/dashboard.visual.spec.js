@@ -17,6 +17,11 @@ test("dashboard administrativo conserva indicadores, filtros y distribuciones", 
   await page.goto("/dashboard.html");
 
   await expect(page.getByRole("heading", { name: "Dashboard de indicadores" })).toBeVisible();
+  await expect(page.locator(".dashboard-intro")).toHaveCSS("border-top-width", "4px");
+  await expect(page.locator(".dashboard-intro")).toHaveCSS(
+    "border-top-color",
+    "rgb(29, 78, 216)",
+  );
   await expect(page.getByText("Radicados recibidos")).toBeVisible();
   await expect(page.getByText("Oficina de Planeación")).toBeVisible();
   await expect(page.getByRole("link", { name: "Ver radicados" }).first()).toBeVisible();
