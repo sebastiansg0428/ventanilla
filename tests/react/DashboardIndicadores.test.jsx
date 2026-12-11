@@ -149,6 +149,25 @@ it("identifica los campos de fecha del dashboard", async () => {
   expect(screen.getByLabelText("Hasta").getAttribute("name")).toBe("hasta");
 });
 
+it("identifica los filtros avanzados del informe Excel", async () => {
+  render(<PaginaDashboardIndicadores />);
+  await screen.findByText("Radicados recibidos");
+
+  const campos = [
+    ["Estado", "dashboard-estado", "estado"],
+    ["Dependencia", "dashboard-dependencia", "dependencia_id"],
+    ["Tipo de comunicación", "dashboard-tipo-comunicacion", "tipo_comunicacion"],
+    ["Usuario o actor", "dashboard-actor", "actor_id"],
+    ["Evento de auditoría", "dashboard-evento", "evento"],
+  ];
+
+  campos.forEach(([etiqueta, id, nombre]) => {
+    const campo = screen.getByLabelText(etiqueta);
+    expect(campo.getAttribute("id")).toBe(id);
+    expect(campo.getAttribute("name")).toBe(nombre);
+  });
+});
+
 it("descarga el informe Excel con el periodo aplicado", async () => {
   const respuestaExcel = {
     ok: true,

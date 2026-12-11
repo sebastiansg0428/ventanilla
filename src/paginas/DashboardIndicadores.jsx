@@ -288,6 +288,8 @@ function VistaDashboardIndicadores({ usuario }) {
               <label>
                 Estado
                 <select
+                  id="dashboard-estado"
+                  name="estado"
                   value={filtros.estado}
                   onChange={(evento) =>
                     setFiltros((actual) => ({ ...actual, estado: evento.target.value }))
@@ -301,6 +303,8 @@ function VistaDashboardIndicadores({ usuario }) {
               <label>
                 Dependencia
                 <select
+                  id="dashboard-dependencia"
+                  name="dependencia_id"
                   value={filtros.dependencia_id}
                   onChange={(evento) =>
                     setFiltros((actual) => ({ ...actual, dependencia_id: evento.target.value }))
@@ -315,6 +319,8 @@ function VistaDashboardIndicadores({ usuario }) {
               <label>
                 Tipo de comunicación
                 <select
+                  id="dashboard-tipo-comunicacion"
+                  name="tipo_comunicacion"
                   value={filtros.tipo_comunicacion}
                   onChange={(evento) =>
                     setFiltros((actual) => ({ ...actual, tipo_comunicacion: evento.target.value }))
@@ -328,6 +334,8 @@ function VistaDashboardIndicadores({ usuario }) {
               <label>
                 Usuario o actor
                 <select
+                  id="dashboard-actor"
+                  name="actor_id"
                   value={filtros.actor_id}
                   onChange={(evento) =>
                     setFiltros((actual) => ({ ...actual, actor_id: evento.target.value }))
@@ -344,6 +352,8 @@ function VistaDashboardIndicadores({ usuario }) {
               <label>
                 Evento de auditoría
                 <select
+                  id="dashboard-evento"
+                  name="evento"
                   value={filtros.evento}
                   onChange={(evento) =>
                     setFiltros((actual) => ({ ...actual, evento: evento.target.value }))
