@@ -100,25 +100,12 @@ describe("PortalCiudadano", () => {
     expect(solicitarApi).not.toHaveBeenCalled();
   });
 
-  it("oculta el PIN inicialmente y permite mostrarlo de forma temporal", () => {
+  it("oculta el PIN inicialmente en un campo de contraseña", () => {
     render(<PortalCiudadano />);
     const input = screen.getByLabelText("PIN de consulta");
-    const boton = screen.getByRole("button", { name: "Mostrar PIN" });
 
     expect(input.type).toBe("password");
-    expect(boton.getAttribute("aria-controls")).toBe("portal-pin");
-    expect(boton.getAttribute("aria-pressed")).toBe("false");
-
-    fireEvent.change(input, { target: { value: "12345678" } });
-    fireEvent.click(boton);
-
-    expect(input.type).toBe("text");
-    expect(boton.textContent).toContain("Ocultar PIN");
-    expect(boton.getAttribute("aria-pressed")).toBe("true");
-
-    fireEvent.click(boton);
-    expect(input.type).toBe("password");
-    expect(screen.getByRole("button", { name: "Mostrar PIN" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.queryByRole("button", { name: /Mostrar PIN|Ocultar PIN/ })).toBeNull();
   });
 
   it("presenta la estructura institucional del portal", () => {

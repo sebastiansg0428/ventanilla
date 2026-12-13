@@ -44,7 +44,6 @@ export function PortalCiudadano() {
   const numeroInicial = useMemo(() => normalizarRadicado(new URLSearchParams(window.location.search).get("radicado") || ""), []);
   const [numero, setNumero] = useState(numeroInicial);
   const [pin, setPin] = useState("");
-  const [mostrarPin, setMostrarPin] = useState(false);
   const [token, setToken] = useState("");
   const [expira, setExpira] = useState("");
   const [estado, setEstado] = useState(null);
@@ -78,7 +77,6 @@ export function PortalCiudadano() {
   }, [estado]);
 
   function limpiarPortal() {
-    setMostrarPin(false);
     setToken("");
     setExpira("");
     setEstado(null);
@@ -278,12 +276,7 @@ export function PortalCiudadano() {
             Revisa con cuidado la fecha y los últimos cuatro números del radicado.
           </small>
           <label htmlFor="portal-pin">PIN de consulta</label>
-          <div className="portal-ciudadano-pin-control">
-            <input ref={pinInput} id="portal-pin" type={mostrarPin ? "text" : "password"} value={pin} onChange={evento => setPin(evento.target.value.replace(/\D/g, "").slice(0, 8))} inputMode="numeric" maxLength={8} pattern="[0-9]{8}" required placeholder="8 dígitos" />
-            <button type="button" className="entregas-boton entregas-boton--secundario portal-ciudadano-pin-toggle" aria-controls="portal-pin" aria-pressed={mostrarPin} onClick={() => setMostrarPin(valor => !valor)}>
-              {mostrarPin ? "Ocultar PIN" : "Mostrar PIN"}
-            </button>
-          </div>
+          <input ref={pinInput} id="portal-pin" type="password" value={pin} onChange={evento => setPin(evento.target.value.replace(/\D/g, "").slice(0, 8))} inputMode="numeric" maxLength={8} pattern="[0-9]{8}" required placeholder="8 dígitos" />
           <button className="entregas-boton entregas-boton--primario" type="submit" disabled={cargando}>{cargando ? "Consultando…" : "Consultar estado"}</button>
         </form>
         <aside className="portal-ciudadano-acceso-nota" aria-labelledby="portal-seguridad-titulo">

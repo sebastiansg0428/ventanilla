@@ -284,10 +284,7 @@ test("portal ciudadano muestra hitos, respuesta y acuse sin desborde", async ({ 
   await page.goto("/consultar.html?radicado=RAD-20261203-0001");
   const pin = page.getByLabel("PIN de consulta");
   await expect(pin).toHaveAttribute("type", "password");
-  await page.getByRole("button", { name: "Mostrar PIN" }).click();
-  await expect(pin).toHaveAttribute("type", "text");
-  await page.getByRole("button", { name: "Ocultar PIN" }).click();
-  await expect(pin).toHaveAttribute("type", "password");
+  await expect(page.getByRole("button", { name: /Mostrar PIN|Ocultar PIN/ })).toHaveCount(0);
   await pin.fill("12345678");
   await page.getByRole("button", { name: "Consultar estado" }).click();
   await expect(page.getByRole("heading", { name: "RAD-20261203-0001" })).toBeVisible();
