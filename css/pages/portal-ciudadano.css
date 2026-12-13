@@ -158,6 +158,8 @@
 }
 .portal-ciudadano-ayuda-radicado { color: #53647d; font-size: .84rem; line-height: 1.45; margin-bottom: .5rem; }
 .portal-ciudadano-form input::placeholder { color: #65748a; opacity: 1; }
+.portal-ciudadano-pin-control { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .6rem; align-items: stretch; }
+.portal-ciudadano-pin-toggle { align-self: stretch; margin-top: 0 !important; white-space: nowrap; }
 .portal-ciudadano-form input:focus-visible {
   outline: 3px solid #f4c542;
   outline-offset: 2px;
@@ -247,6 +249,7 @@
   .portal-ciudadano-estado { align-self: start; }
   .portal-ciudadano-documentos li .entregas-boton { width: 100%; }
   .portal-ciudadano-form button, .portal-ciudadano-acciones { width: 100%; }
+  .portal-ciudadano-pin-control { grid-template-columns: 1fr; }
   .portal-ciudadano-acciones { grid-template-columns: 1fr; }
   .portal-ciudadano-pie { width: min(100% - 1rem, 68rem); margin-top: 1.25rem; }
 }

@@ -69,3 +69,4 @@ tarea documental independiente.
 | 090 | [Compatibilidad legacy final y verificación visual automatizada](090-compatibilidad-legacy-final-css.md) | completed | |
 | FEAT-GLOBALES-AGRUPADOS | [Globales agrupados y respuesta única](091-globales-agrupados-respuesta-unica.md) | completed | |
 | FE-092 | [Lectura clara del número de radicado en el portal ciudadano](092-portal-ciudadano-radicado-legible.md) | implementing | Relacionada con FEAT-092 |
+| FE-093 | [Visibilidad segura del PIN en el portal ciudadano](093-portal-ciudadano-pin-seguro.md) | implementing | Relacionada con FEAT-092 |
