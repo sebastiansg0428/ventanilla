@@ -44,6 +44,7 @@ const ETIQUETAS_INDICADOR = {
   traslados_pendientes: "Traslados pendientes",
   respuestas_externas: "Respuestas externas",
 };
+const LIMITE_ALERTAS = 5;
 const NOMBRES_PLANTILLA = {
   general: "Respuesta general",
   informacion: "Entrega de información",
@@ -752,17 +753,17 @@ function VistaConsultaRadicados({ usuario }) {
     setEstadoAlertas("Consultando alertas…");
     try {
       const respuesta = await solicitarApi(
-        `/api/alertas?dependencia_id=${encodeURIComponent(dependenciaAlertas)}&pagina=${paginaAlertas}&limite=25`,
+        `/api/alertas?dependencia_id=${encodeURIComponent(dependenciaAlertas)}&pagina=${paginaAlertas}&limite=${LIMITE_ALERTAS}`,
       );
       const resultado = await respuesta.json();
       if (solicitud !== solicitudAlertas.current) return;
       if (
         resultado.success !== true ||
         !Array.isArray(resultado.alertas) ||
-        resultado.alertas.length > 25 ||
+        resultado.alertas.length > LIMITE_ALERTAS ||
         !Number.isSafeInteger(resultado.total) ||
         resultado.total < 0 ||
-        resultado.paginas !== Math.ceil(resultado.total / 25) ||
+        resultado.paginas !== Math.ceil(resultado.total / LIMITE_ALERTAS) ||
         resultado.alertas.some(
           (radicado) =>
             !radicado ||
@@ -806,6 +807,46 @@ function VistaConsultaRadicados({ usuario }) {
       solicitudAlertas.current += 1;
     };
   }, [usuario.rol, dependenciaAlertas, paginaAlertas, revisionConsulta]);
+
+  function renderPaginacionAlertas(posicion) {
+    if (
+      !consultaAlertasValida ||
+      cargandoAlertas ||
+      paginacionAlertas.paginas <= 1
+    )
+      return null;
+    const inicioPagina = (paginaAlertas - 1) * LIMITE_ALERTAS;
+    const finPagina = Math.min(
+      paginaAlertas * LIMITE_ALERTAS,
+      paginacionAlertas.total,
+    );
+    return (
+      <nav
+        className={`alerts-controls alertas-paginacion alertas-paginacion--${posicion}`}
+        aria-label={`Paginación de alertas ${posicion}`}
+      >
+        <button
+          type="button"
+          disabled={paginaAlertas <= 1}
+          onClick={() => setPaginaAlertas((valor) => valor - 1)}
+        >
+          Anteriores
+        </button>
+        <span aria-live="polite">
+          Página {paginaAlertas} de {Math.max(1, paginacionAlertas.paginas)} ·{" "}
+          Mostrando {inicioPagina + 1}-{finPagina} de{" "}
+          {paginacionAlertas.total} alertas
+        </span>
+        <button
+          type="button"
+          disabled={paginaAlertas >= paginacionAlertas.paginas}
+          onClick={() => setPaginaAlertas((valor) => valor + 1)}
+        >
+          Siguientes
+        </button>
+      </nav>
+    );
+  }
 
   useEffect(() => {
     if (
@@ -1909,8 +1950,8 @@ function VistaConsultaRadicados({ usuario }) {
                 <h3 id="filtros-radicados-titulo">Buscar y filtrar</h3>
               </div>
               <p>
-                Combina una búsqueda con el tipo de comunicación para encontrar
-                un radicado.
+                Busca por radicado, dependencia, documento o remitente y
+                combina la búsqueda con el tipo de comunicación.
               </p>
             </div>
             <label htmlFor="busqueda-radicados">Buscar radicados</label>
@@ -1920,7 +1961,7 @@ function VistaConsultaRadicados({ usuario }) {
               value={textoBusqueda}
               maxLength={150}
               onChange={(evento) => setTextoBusqueda(evento.target.value)}
-              placeholder="Buscar por radicado, documento o remitente…"
+              placeholder="Buscar por radicado, dependencia, documento o remitente…"
               aria-label="Buscar radicados"
             />
             {esDependencia && (
@@ -2442,6 +2483,7 @@ function VistaConsultaRadicados({ usuario }) {
             ) : (
               consultaAlertasValida && (
                 <>
+                  {renderPaginacionAlertas("superior")}
                   {paginacionAlertas.total === 0 ? (
                     <div className="alertas-vacio">
                       <h3>Sin alertas para esta dependencia</h3>
@@ -2514,41 +2556,7 @@ function VistaConsultaRadicados({ usuario }) {
                 </>
               )
             )}
-            {consultaAlertasValida &&
-              !cargandoAlertas &&
-              paginacionAlertas.paginas > 1 && (
-                <nav
-                  className="alerts-controls alertas-paginacion"
-                  aria-label="Paginación de alertas"
-                >
-                  <button
-                    type="button"
-                    disabled={
-                      !consultaAlertasValida ||
-                      cargandoAlertas ||
-                      paginaAlertas <= 1
-                    }
-                    onClick={() => setPaginaAlertas((valor) => valor - 1)}
-                  >
-                    Anteriores
-                  </button>
-                  <span>
-                    Página {paginaAlertas} de{" "}
-                    {Math.max(1, paginacionAlertas.paginas)}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={
-                      !consultaAlertasValida ||
-                      cargandoAlertas ||
-                      paginaAlertas >= paginacionAlertas.paginas
-                    }
-                    onClick={() => setPaginaAlertas((valor) => valor + 1)}
-                  >
-                    Siguientes
-                  </button>
-                </nav>
-              )}
+            {renderPaginacionAlertas("inferior")}
           </section>
         </PanelConsulta>
       </main>

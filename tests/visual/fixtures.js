@@ -117,6 +117,7 @@ export async function mockApi(page, {
   groupedGlobal = false,
   finalState = false,
   delivery = false,
+  alertas = 0,
 } = {}) {
   const calls = [];
   let trasladoPendiente = pendingTraslado ? {
@@ -226,7 +227,23 @@ export async function mockApi(page, {
       return jsonResponse(route, { success: true, usuario: { id: 4, nombre: "Usuario Visual", email: "usuario@example.com", rol: "funcionario", dependencia_id: 3, activo: 1 } });
     }
     if (path === "/api/alertas") {
-      return jsonResponse(route, { success: true, alertas: [], total: 0, paginas: 0 });
+      const pagina = Number(url.searchParams.get("pagina") || 1);
+      const limite = Number(url.searchParams.get("limite") || 5);
+      const filasAlertas = Array.from({ length: alertas }, (_, indice) => ({
+        ...RADICADO,
+        numero_radicado: `RAD-ALERTA-VISUAL-${String(indice + 1).padStart(2, "0")}`,
+        semaforo: {
+          nivel: indice % 2 ? "vencido" : "alerta",
+          texto: indice % 2 ? "Vencido" : "Por vencer",
+        },
+        fecha_limite_actual: "2026-12-15",
+      }));
+      return jsonResponse(route, {
+        success: true,
+        alertas: filasAlertas.slice((pagina - 1) * limite, pagina * limite),
+        total: alertas,
+        paginas: alertas ? Math.ceil(alertas / limite) : 0,
+      });
     }
     if (path === "/api/traslados/dependencias") {
       return jsonResponse(route, { success: true, dependencias: DEPENDENCIAS });

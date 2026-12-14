@@ -58,6 +58,24 @@ test("consulta conserva tarjetas, filtros, tabla y navegación por teclado", asy
   assertAllowedCalls(calls, CONSULTA_CALLS);
 });
 
+test("alertas muestran cinco resultados por página y controles arriba y abajo", async ({ page }) => {
+  const calls = await mockApi(page, { user: ADMIN_USER, alertas: 6 });
+  await page.goto("/consultar.html");
+  await page.getByLabel("Dependencia", { exact: true }).selectOption("8");
+  await expect(page.getByText("6 alertas encontradas. Mostrando 5.")).toBeVisible();
+  const navegaciones = page.getByRole("navigation", { name: /Paginación de alertas/ });
+  await expect(navegaciones).toHaveCount(2);
+  await expect(navegaciones.first()).toContainText("Página 1 de 2");
+  await expect(navegaciones.first()).toContainText("Mostrando 1-5 de 6 alertas");
+  await expect(navegaciones.last()).toContainText("Página 1 de 2");
+  await navegaciones.first().getByRole("button", { name: "Siguientes" }).click();
+  await expect(navegaciones.first()).toContainText("Página 2 de 2");
+  await expect(page.getByText("RAD-ALERTA-VISUAL-06")).toBeVisible();
+  expect(calls.some((llamada) => llamada.includes("/api/alertas?") && llamada.includes("limite=5"))).toBe(true);
+  await assertNoHorizontalOverflow(page);
+  assertAllowedCalls(calls, CONSULTA_CALLS);
+});
+
 test("consulta distingue estado global, respuesta y dependencia responsable", async ({ page }) => {
   const calls = await mockApi(page, { user: ADMIN_USER, groupedGlobal: true });
   await page.goto("/consultar.html");

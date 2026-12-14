@@ -73,7 +73,15 @@ function paginaRadicados(radicados, ruta) {
     return valor.includes("interna") ? "interna" : valor.includes("externa") ? "externa" : "sin-tipo";
   };
   const filtrados = radicados.filter(r =>
-    (!parametros.get("busqueda") || ["numero_radicado", "remitente_nombre", "remitente_documento", "remitente_nit"]
+    (!parametros.get("busqueda") || [
+      "numero_radicado",
+      "remitente_nombre",
+      "remitente_documento",
+      "remitente_nit",
+      "dependencia_destino",
+      "dependencia_remitente",
+      "seguimiento_dependencia_nombre",
+    ]
       .some(campo => normalizar(r[campo]).includes(normalizar(parametros.get("busqueda"))))) &&
     (parametros.get("hoy") !== "1" || obtenerDiaRadicacion(r) === hoy) &&
     (parametros.get("criticos") !== "1" || critico(r)) &&
@@ -2601,18 +2609,61 @@ describe("consulta de radicados React", () => {
     expect(screen.getByText("RAD-001", { selector: "button" })).toBeTruthy();
     await act(async () => fireEvent.click(siguiente));
     expect(screen.getByText("Página 2 de 3")).toBeTruthy();
-    const user = userEvent.setup({ delay: null });
-    await user.click(buscar);
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       fireEvent.change(buscar, { target: { value: "final" } });
       expect(screen.queryByText("RAD-053", { selector: "button" })).toBeNull();
-      await act(async () => { await vi.advanceTimersByTimeAsync(249); });
+      act(() => { vi.advanceTimersByTime(249); });
       expect(solicitarApi.mock.calls.some(([ruta]) => ruta.includes("busqueda=final"))).toBe(false);
-      await act(async () => { await vi.advanceTimersByTimeAsync(1); });
-      expect(screen.getByText("RAD-053", { selector: "button" })).toBeTruthy();
+      act(() => { vi.advanceTimersByTime(1); });
+      vi.useRealTimers();
+      await waitFor(() => expect(screen.getByText("RAD-053", { selector: "button" })).toBeTruthy());
       expect(screen.queryByRole("navigation", { name: "Paginación de radicados" })).toBeNull();
       expect(solicitarApi.mock.calls.some(([ruta]) => ruta.includes("pagina=1") && ruta.includes("busqueda=final"))).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 15000);
+
+  it("busca por nombre de dependencia en el buscador principal", async () => {
+    const filas = [
+      {
+        ...crearRadicados()[0],
+        dependencia_destino: "Oficina de Planeación",
+      },
+      {
+        ...crearRadicados()[1],
+        dependencia_destino: "Secretaría General",
+      },
+      {
+        ...crearRadicados()[2],
+        dependencia_destino: "Secretaría General",
+      },
+    ];
+    const base = solicitarApi.getMockImplementation();
+    solicitarApi.mockImplementation((ruta, opciones) =>
+      ruta.startsWith("/api/radicados?")
+        ? Promise.resolve(paginaRadicados(filas, ruta))
+        : base(ruta, opciones),
+    );
+    await abrirConsulta();
+    const buscar = screen.getByLabelText("Buscar radicados");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      fireEvent.change(buscar, { target: { value: "planeación" } });
+      act(() => { vi.advanceTimersByTime(249); });
+      expect(
+        solicitarApi.mock.calls.some(([ruta]) => ruta.includes("busqueda=planeaci")),
+      ).toBe(false);
+      act(() => { vi.advanceTimersByTime(1); });
+      vi.useRealTimers();
+      await waitFor(() => expect(screen.getByText("RAD-001", { selector: "button" })).toBeTruthy());
+      expect(screen.queryByText("RAD-002", { selector: "button" })).toBeNull();
+      expect(
+        solicitarApi.mock.calls.some(
+          ([ruta]) => ruta.includes("pagina=1") && ruta.includes("busqueda=planeaci"),
+        ),
+      ).toBe(true);
     } finally {
       vi.useRealTimers();
     }
@@ -2655,7 +2706,7 @@ describe("consulta de radicados React", () => {
       if (ruta.startsWith("/api/alertas?")) {
         if (ruta.includes("dependencia_id=4")) return pendiente.promise;
         const pagina = Number(new URLSearchParams(ruta.split("?")[1]).get("pagina"));
-        return Promise.resolve(respuestaJson({ success: true, total: 26, paginas: 2,
+        return Promise.resolve(respuestaJson({ success: true, total: 26, paginas: 6,
           alertas: [{ ...crearRadicados()[0], numero_radicado: pagina === 1 ? "ALERTA-1" : "ALERTA-26" }] }));
       }
       return base(ruta, opciones);
@@ -2663,7 +2714,10 @@ describe("consulta de radicados React", () => {
     await abrirConsulta();
     await act(async () => fireEvent.change(screen.getByLabelText("Dependencia"), { target: { value: "3" } }));
     expect(screen.getByText(/26 alertas encontradas/)).toBeTruthy();
-    const navegacion = within(screen.getByRole("navigation", { name: "Paginación de alertas" }));
+    const navegaciones = screen.getAllByRole("navigation", { name: /Paginación de alertas/ });
+    expect(navegaciones).toHaveLength(2);
+    const navegacion = within(navegaciones[0]);
+    expect(solicitarApi.mock.calls.some(([ruta]) => ruta.includes("limite=5"))).toBe(true);
     await act(async () => fireEvent.click(navegacion.getByRole("button", { name: "Siguientes" })));
     expect(screen.getByText(/ALERTA-26/)).toBeTruthy();
     await act(async () => fireEvent.change(screen.getByLabelText("Dependencia"), { target: { value: "4" } }));
@@ -2688,7 +2742,7 @@ describe("consulta de radicados React", () => {
   it("agrupa tarjetas y distingue conteos de página del total sin añadir acciones", async () => {
     const base = solicitarApi.getMockImplementation();
     solicitarApi.mockImplementation((ruta, opciones) => ruta.startsWith("/api/alertas?")
-      ? Promise.resolve(respuestaJson({ success: true, total: 30, paginas: 2,
+      ? Promise.resolve(respuestaJson({ success: true, total: 30, paginas: 6,
         alertas: [
           { ...crearRadicados()[0], numero_radicado: "ALERTA-PROXIMA", fecha_limite_actual: "2026-11-12" },
           { ...crearRadicados()[2], numero_radicado: "ALERTA-VENCIDA" },
