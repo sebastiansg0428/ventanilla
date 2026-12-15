@@ -130,6 +130,7 @@ button.dashboard-card {
 }
 
 .consulta-busqueda {
+  position: relative;
   display: flex;
   align-items: stretch;
   gap: 0.65rem;
@@ -149,6 +150,27 @@ button.dashboard-card {
 .consulta-busqueda button {
   flex: 0 0 auto;
   white-space: nowrap;
+}
+
+.consulta-sugerencias {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  width: min(calc(100% - 7rem), 30rem);
+  max-height: 15rem;
+  margin: 0;
+  padding: 0.3rem;
+  overflow-y: auto;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.65rem;
+  background: #fff;
+  box-shadow: 0 10px 24px rgb(15 23 42 / 16%);
+  list-style: none;
+}
+
+.consulta-sugerencias li {
+  margin: 0;
 }
 
 .consulta-alcance {

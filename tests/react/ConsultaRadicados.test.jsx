@@ -2645,6 +2645,11 @@ describe("consulta de radicados React", () => {
     await abrirConsulta();
     const buscar = screen.getByLabelText("Buscar radicados");
     expect(screen.getByLabelText("Buscar dependencia en").value).toBe("todos");
+    fireEvent.change(buscar, { target: { value: "sec" } });
+    expect(document.querySelector("datalist")).toBeNull();
+    const sugerencias = screen.getByRole("listbox", { name: "Sugerencias de dependencias" });
+    expect(sugerencias).toBeTruthy();
+    expect(within(sugerencias).getAllByRole("option")).toHaveLength(1);
     fireEvent.change(buscar, { target: { value: "secretaría de gobierno" } });
     expect(screen.getByDisplayValue("secretaría de gobierno")).toBeTruthy();
     expect(

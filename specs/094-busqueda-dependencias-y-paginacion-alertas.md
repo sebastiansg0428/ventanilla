@@ -44,7 +44,8 @@ listados demasiado largos.
 - El texto aparece inmediatamente mientras se escribe y la consulta se ejecuta
   al presionar Enter o `Buscar`.
 - El catálogo ya cargado de dependencias ofrece sugerencias en el campo
-  existente y una coincidencia exacta usa el identificador de la dependencia.
+  existente, limita la lista a ocho coincidencias y una coincidencia exacta usa
+  el identificador de la dependencia.
 - `Todos` combina las relaciones; los otros alcances restringen los campos de
   dependencia consultados.
 - Las alertas muestran `Página X de Y` y el rango visible.
@@ -56,6 +57,8 @@ listados demasiado largos.
 
 - Los dos controles conservan navegación por teclado, foco visible y nombres
   accesibles diferenciados.
+- Las sugerencias de dependencia usan un listbox accesible y no bloquean la
+  escritura con un listado nativo completo.
 - El rango de página se anuncia mediante `aria-live`.
 - Los controles se adaptan a móvil sin overflow horizontal.
 

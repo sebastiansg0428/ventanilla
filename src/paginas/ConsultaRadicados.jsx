@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   EncabezadoAplicacion,
   PiePagina,
@@ -377,6 +377,8 @@ function VistaConsultaRadicados({ usuario }) {
   const [textoBusqueda, setTextoBusqueda] = useState("");
   const [dependenciaBusquedaId, setDependenciaBusquedaId] = useState("");
   const [alcanceBusqueda, setAlcanceBusqueda] = useState("todos");
+  const [sugerenciasAbiertas, setSugerenciasAbiertas] = useState(false);
+  const [indiceSugerencia, setIndiceSugerencia] = useState(-1);
   const [soloCriticos, setSoloCriticos] = useState(false);
   const [soloHoy, setSoloHoy] = useState(false);
   const [filtroComunicacion, setFiltroComunicacion] = useState("");
@@ -483,6 +485,17 @@ function VistaConsultaRadicados({ usuario }) {
   const respuestaEnProceso = useRef(false);
   const urlsRespuestaEnCarga = useRef(new Set());
   const resultadosRadicados = useRef(null);
+  const sugerenciasDependencias = useMemo(() => {
+    const termino = normalizarTexto(textoBusqueda.trim());
+    if (termino.length < 2) return [];
+    const coincidencias = [];
+    for (const dependencia of dependencias) {
+      if (!normalizarTexto(dependencia.nombre).includes(termino)) continue;
+      coincidencias.push(dependencia);
+      if (coincidencias.length === 8) break;
+    }
+    return coincidencias;
+  }, [dependencias, textoBusqueda]);
 
   useEffect(() => {
     if (window.location.hash !== "#resultados-radicados") return;
@@ -643,10 +656,47 @@ function VistaConsultaRadicados({ usuario }) {
     );
     setDependenciaBusquedaId(dependencia ? String(dependencia.id) : "");
     setBusquedaConsulta(textoBusqueda.trim());
+    setSugerenciasAbiertas(false);
+    setIndiceSugerencia(-1);
   }
 
   function cambiarTextoBusqueda(evento) {
-    setTextoBusqueda(evento.target.value);
+    const valor = evento.target.value;
+    setTextoBusqueda(valor);
+    setIndiceSugerencia(-1);
+    setSugerenciasAbiertas(valor.trim().length >= 2);
+  }
+
+  function seleccionarDependencia(dependencia, confirmar = false) {
+    const valor = dependencia.nombre;
+    setTextoBusqueda(valor);
+    setDependenciaBusquedaId(String(dependencia.id));
+    setSugerenciasAbiertas(false);
+    setIndiceSugerencia(-1);
+    if (confirmar) setBusquedaConsulta(valor);
+  }
+
+  function manejarTeclaBusqueda(evento) {
+    if (evento.key === "Escape") {
+      setSugerenciasAbiertas(false);
+      setIndiceSugerencia(-1);
+      return;
+    }
+    if (!sugerenciasAbiertas || !sugerenciasDependencias.length) return;
+    if (evento.key === "ArrowDown") {
+      evento.preventDefault();
+      setIndiceSugerencia((indice) =>
+        indice < sugerenciasDependencias.length - 1 ? indice + 1 : 0,
+      );
+    } else if (evento.key === "ArrowUp") {
+      evento.preventDefault();
+      setIndiceSugerencia((indice) =>
+        indice > 0 ? indice - 1 : sugerenciasDependencias.length - 1,
+      );
+    } else if (evento.key === "Enter" && indiceSugerencia >= 0) {
+      evento.preventDefault();
+      seleccionarDependencia(sugerenciasDependencias[indiceSugerencia], true);
+    }
   }
 
   const claveFechaHoy = obtenerFechaBogota(new Date());
@@ -1990,15 +2040,43 @@ function VistaConsultaRadicados({ usuario }) {
                 value={textoBusqueda}
                 maxLength={150}
                 onChange={cambiarTextoBusqueda}
-                list="dependencias-busqueda"
+                onFocus={() => setSugerenciasAbiertas(textoBusqueda.trim().length >= 2)}
+                onBlur={() => setSugerenciasAbiertas(false)}
+                onKeyDown={manejarTeclaBusqueda}
                 placeholder="Buscar por radicado, dependencia, documento o remitente…"
                 aria-label="Buscar radicados"
+                aria-autocomplete="list"
+                aria-controls="sugerencias-dependencias"
+                aria-expanded={sugerenciasAbiertas && sugerenciasDependencias.length > 0}
+                aria-activedescendant={
+                  indiceSugerencia >= 0
+                    ? `sugerencia-dependencia-${sugerenciasDependencias[indiceSugerencia]?.id}`
+                    : undefined
+                }
               />
-              <datalist id="dependencias-busqueda">
-                {dependencias.map((dependencia) => (
-                  <option key={dependencia.id} value={dependencia.nombre} />
-                ))}
-              </datalist>
+              {sugerenciasAbiertas && sugerenciasDependencias.length > 0 && (
+                <ul
+                  id="sugerencias-dependencias"
+                  className="consulta-sugerencias"
+                  role="listbox"
+                  aria-label="Sugerencias de dependencias"
+                >
+                  {sugerenciasDependencias.map((dependencia, indice) => (
+                    <li key={dependencia.id}>
+                      <button
+                        id={`sugerencia-dependencia-${dependencia.id}`}
+                        type="button"
+                        role="option"
+                        aria-selected={indice === indiceSugerencia}
+                        onMouseDown={(evento) => evento.preventDefault()}
+                        onClick={() => seleccionarDependencia(dependencia)}
+                      >
+                        {dependencia.nombre}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
               <button
                 type="submit"
                 disabled={textoBusqueda.trim() === busquedaConsulta.trim()}

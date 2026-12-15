@@ -62,9 +62,15 @@ test("buscador confirma el texto y separa el alcance de dependencia", async ({ p
   const calls = await mockApi(page, { user: ADMIN_USER });
   await page.goto("/consultar.html");
   const busqueda = page.getByLabel("Buscar radicados");
+  await busqueda.fill("Talento");
+  await expect(busqueda).toHaveValue("Talento");
+  const sugerencias = page.getByRole("listbox", { name: "Sugerencias de dependencias" });
+  await expect(sugerencias).toBeVisible();
+  await expect(sugerencias.getByRole("option")).toHaveCount(1);
+  await expect(page.locator("datalist")).toHaveCount(0);
+  expect(calls.filter((llamada) => llamada.includes("/api/radicados?") && llamada.includes("busqueda=Talento+Humano"))).toHaveLength(0);
   await busqueda.fill("Talento Humano");
   await expect(busqueda).toHaveValue("Talento Humano");
-  expect(calls.filter((llamada) => llamada.includes("/api/radicados?") && llamada.includes("busqueda=Talento+Humano"))).toHaveLength(0);
   await page.getByRole("button", { name: "Buscar", exact: true }).click();
   await expect.poll(() => calls.filter((llamada) => llamada.includes("/api/radicados?") && llamada.includes("busqueda=Talento+Humano")).length).toBe(1);
   await expect(page.getByLabel("Buscar dependencia en")).toHaveValue("todos");
