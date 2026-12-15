@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   EncabezadoAplicacion,
   PiePagina,
@@ -361,6 +368,157 @@ function PanelConsulta({ habilitado, id, actual, children }) {
   );
 }
 
+const BuscadorRadicados = memo(function BuscadorRadicados({
+  dependencias,
+  busquedaConsulta,
+  alBuscar,
+  alCambiarEstadoPendiente,
+}) {
+  const [textoBusqueda, setTextoBusqueda] = useState("");
+  const [sugerenciasAbiertas, setSugerenciasAbiertas] = useState(false);
+  const [indiceSugerencia, setIndiceSugerencia] = useState(-1);
+  const estadoPendiente = useRef(false);
+  const dependenciasNormalizadas = useMemo(
+    () =>
+      dependencias.map((dependencia) => ({
+        dependencia,
+        nombreNormalizado: normalizarTexto(dependencia.nombre),
+      })),
+    [dependencias],
+  );
+  const sugerenciasDependencias = useMemo(() => {
+    const termino = normalizarTexto(textoBusqueda.trim());
+    if (termino.length < 2) return [];
+    const coincidencias = [];
+    for (const item of dependenciasNormalizadas) {
+      if (!item.nombreNormalizado.includes(termino)) continue;
+      coincidencias.push(item.dependencia);
+      if (coincidencias.length === 8) break;
+    }
+    return coincidencias;
+  }, [dependenciasNormalizadas, textoBusqueda]);
+
+  function confirmarBusqueda(evento, dependencia = null) {
+    evento?.preventDefault();
+    const texto = (dependencia?.nombre || textoBusqueda).trim();
+    const dependenciaExacta =
+      dependencia ||
+      dependenciasNormalizadas.find(
+        (item) => item.nombreNormalizado === normalizarTexto(texto),
+      )?.dependencia;
+    alBuscar(texto, dependenciaExacta ? String(dependenciaExacta.id) : "");
+    estadoPendiente.current = false;
+    alCambiarEstadoPendiente(false);
+    setTextoBusqueda(texto);
+    setSugerenciasAbiertas(false);
+    setIndiceSugerencia(-1);
+  }
+
+  function cambiarTextoBusqueda(evento) {
+    const valor = evento.target.value;
+    const pendiente = valor.trim() !== busquedaConsulta.trim();
+    setTextoBusqueda(valor);
+    setIndiceSugerencia(-1);
+    setSugerenciasAbiertas(valor.trim().length >= 2);
+    if (pendiente !== estadoPendiente.current) {
+      estadoPendiente.current = pendiente;
+      alCambiarEstadoPendiente(pendiente);
+    }
+  }
+
+  function seleccionarDependencia(dependencia) {
+    const pendiente =
+      dependencia.nombre.trim() !== busquedaConsulta.trim();
+    setTextoBusqueda(dependencia.nombre);
+    setSugerenciasAbiertas(false);
+    setIndiceSugerencia(-1);
+    if (pendiente !== estadoPendiente.current) {
+      estadoPendiente.current = pendiente;
+      alCambiarEstadoPendiente(pendiente);
+    }
+  }
+
+  function manejarTeclaBusqueda(evento) {
+    if (evento.key === "Escape") {
+      setSugerenciasAbiertas(false);
+      setIndiceSugerencia(-1);
+      return;
+    }
+    if (!sugerenciasAbiertas || !sugerenciasDependencias.length) return;
+    if (evento.key === "ArrowDown") {
+      evento.preventDefault();
+      setIndiceSugerencia((indice) =>
+        indice < sugerenciasDependencias.length - 1 ? indice + 1 : 0,
+      );
+    } else if (evento.key === "ArrowUp") {
+      evento.preventDefault();
+      setIndiceSugerencia((indice) =>
+        indice > 0 ? indice - 1 : sugerenciasDependencias.length - 1,
+      );
+    } else if (evento.key === "Enter" && indiceSugerencia >= 0) {
+      confirmarBusqueda(evento, sugerenciasDependencias[indiceSugerencia]);
+    }
+  }
+
+  return (
+    <form className="consulta-busqueda" onSubmit={confirmarBusqueda}>
+      <input
+        id="busqueda-radicados"
+        name="busqueda_radicados"
+        value={textoBusqueda}
+        maxLength={150}
+        onChange={cambiarTextoBusqueda}
+        onFocus={() =>
+          setSugerenciasAbiertas(textoBusqueda.trim().length >= 2)
+        }
+        onBlur={() => setSugerenciasAbiertas(false)}
+        onKeyDown={manejarTeclaBusqueda}
+        placeholder="Buscar por radicado, dependencia, documento o remitente…"
+        aria-label="Buscar radicados"
+        aria-autocomplete="list"
+        aria-controls="sugerencias-dependencias"
+        aria-expanded={
+          sugerenciasAbiertas && sugerenciasDependencias.length > 0
+        }
+        aria-activedescendant={
+          indiceSugerencia >= 0
+            ? `sugerencia-dependencia-${sugerenciasDependencias[indiceSugerencia]?.id}`
+            : undefined
+        }
+      />
+      {sugerenciasAbiertas && sugerenciasDependencias.length > 0 && (
+        <ul
+          id="sugerencias-dependencias"
+          className="consulta-sugerencias"
+          role="listbox"
+          aria-label="Sugerencias de dependencias"
+        >
+          {sugerenciasDependencias.map((dependencia, indice) => (
+            <li key={dependencia.id}>
+              <button
+                id={`sugerencia-dependencia-${dependencia.id}`}
+                type="button"
+                role="option"
+                aria-selected={indice === indiceSugerencia}
+                onMouseDown={(evento) => evento.preventDefault()}
+                onClick={() => seleccionarDependencia(dependencia)}
+              >
+                {dependencia.nombre}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <button
+        type="submit"
+        disabled={textoBusqueda.trim() === busquedaConsulta.trim()}
+      >
+        Buscar
+      </button>
+    </form>
+  );
+});
+
 function VistaConsultaRadicados({ usuario }) {
   const filtrosIniciales = obtenerFiltrosInicialesConsulta();
   const esDependencia = usuario.rol === "funcionario";
@@ -374,11 +532,10 @@ function VistaConsultaRadicados({ usuario }) {
   const botonTraslado = useRef(null);
   const [radicados, setRadicados] = useState([]);
   const [dependencias, setDependencias] = useState([]);
-  const [textoBusqueda, setTextoBusqueda] = useState("");
   const [dependenciaBusquedaId, setDependenciaBusquedaId] = useState("");
   const [alcanceBusqueda, setAlcanceBusqueda] = useState("todos");
-  const [sugerenciasAbiertas, setSugerenciasAbiertas] = useState(false);
-  const [indiceSugerencia, setIndiceSugerencia] = useState(-1);
+  const [busquedaPendiente, setBusquedaPendiente] = useState(false);
+  const [reinicioBusqueda, setReinicioBusqueda] = useState(0);
   const [soloCriticos, setSoloCriticos] = useState(false);
   const [soloHoy, setSoloHoy] = useState(false);
   const [filtroComunicacion, setFiltroComunicacion] = useState("");
@@ -485,18 +642,6 @@ function VistaConsultaRadicados({ usuario }) {
   const respuestaEnProceso = useRef(false);
   const urlsRespuestaEnCarga = useRef(new Set());
   const resultadosRadicados = useRef(null);
-  const sugerenciasDependencias = useMemo(() => {
-    const termino = normalizarTexto(textoBusqueda.trim());
-    if (termino.length < 2) return [];
-    const coincidencias = [];
-    for (const dependencia of dependencias) {
-      if (!normalizarTexto(dependencia.nombre).includes(termino)) continue;
-      coincidencias.push(dependencia);
-      if (coincidencias.length === 8) break;
-    }
-    return coincidencias;
-  }, [dependencias, textoBusqueda]);
-
   useEffect(() => {
     if (window.location.hash !== "#resultados-radicados") return;
     const destino = resultadosRadicados.current;
@@ -649,55 +794,13 @@ function VistaConsultaRadicados({ usuario }) {
     return true;
   }
 
-  function ejecutarBusqueda(evento) {
-    evento?.preventDefault();
-    const dependencia = dependencias.find(
-      (item) => normalizarTexto(item.nombre) === normalizarTexto(textoBusqueda.trim()),
-    );
-    setDependenciaBusquedaId(dependencia ? String(dependencia.id) : "");
-    setBusquedaConsulta(textoBusqueda.trim());
-    setSugerenciasAbiertas(false);
-    setIndiceSugerencia(-1);
-  }
-
-  function cambiarTextoBusqueda(evento) {
-    const valor = evento.target.value;
-    setTextoBusqueda(valor);
-    setIndiceSugerencia(-1);
-    setSugerenciasAbiertas(valor.trim().length >= 2);
-  }
-
-  function seleccionarDependencia(dependencia, confirmar = false) {
-    const valor = dependencia.nombre;
-    setTextoBusqueda(valor);
-    setDependenciaBusquedaId(String(dependencia.id));
-    setSugerenciasAbiertas(false);
-    setIndiceSugerencia(-1);
-    if (confirmar) setBusquedaConsulta(valor);
-  }
-
-  function manejarTeclaBusqueda(evento) {
-    if (evento.key === "Escape") {
-      setSugerenciasAbiertas(false);
-      setIndiceSugerencia(-1);
-      return;
-    }
-    if (!sugerenciasAbiertas || !sugerenciasDependencias.length) return;
-    if (evento.key === "ArrowDown") {
-      evento.preventDefault();
-      setIndiceSugerencia((indice) =>
-        indice < sugerenciasDependencias.length - 1 ? indice + 1 : 0,
-      );
-    } else if (evento.key === "ArrowUp") {
-      evento.preventDefault();
-      setIndiceSugerencia((indice) =>
-        indice > 0 ? indice - 1 : sugerenciasDependencias.length - 1,
-      );
-    } else if (evento.key === "Enter" && indiceSugerencia >= 0) {
-      evento.preventDefault();
-      seleccionarDependencia(sugerenciasDependencias[indiceSugerencia], true);
-    }
-  }
+  const confirmarBusqueda = useCallback(
+    (texto, dependenciaId) => {
+      setDependenciaBusquedaId(dependenciaId);
+      setBusquedaConsulta(texto);
+    },
+    [],
+  );
 
   const claveFechaHoy = obtenerFechaBogota(new Date());
   const parametrosConsulta = new URLSearchParams({
@@ -1664,6 +1767,12 @@ function VistaConsultaRadicados({ usuario }) {
 
   const radicadosHoy = resumenConsulta.hoy;
   const radicadosCriticos = resumenConsulta.criticos;
+  function limpiarBusqueda() {
+    setDependenciaBusquedaId("");
+    setBusquedaConsulta("");
+    setBusquedaPendiente(false);
+    setReinicioBusqueda((valor) => valor + 1);
+  }
   const hayFiltrosActivos =
     soloCriticos ||
     soloHoy ||
@@ -1716,11 +1825,7 @@ function VistaConsultaRadicados({ usuario }) {
       ? {
           key: "busqueda",
           label: `Búsqueda: ${busquedaConsulta.trim()}`,
-          onRemove: () => {
-            setTextoBusqueda("");
-            setDependenciaBusquedaId("");
-            setBusquedaConsulta("");
-          },
+          onRemove: limpiarBusqueda,
         }
       : null,
     alcanceBusqueda !== "todos"
@@ -1733,9 +1838,7 @@ function VistaConsultaRadicados({ usuario }) {
   ].filter(Boolean);
 
   function limpiarFiltros() {
-    setTextoBusqueda("");
-    setDependenciaBusquedaId("");
-    setBusquedaConsulta("");
+    limpiarBusqueda();
     setAlcanceBusqueda("todos");
     setSoloCriticos(false);
     setSoloHoy(false);
@@ -2033,57 +2136,13 @@ function VistaConsultaRadicados({ usuario }) {
               </p>
             </div>
             <label htmlFor="busqueda-radicados">Buscar radicados</label>
-            <form className="consulta-busqueda" onSubmit={ejecutarBusqueda}>
-              <input
-                id="busqueda-radicados"
-                name="busqueda_radicados"
-                value={textoBusqueda}
-                maxLength={150}
-                onChange={cambiarTextoBusqueda}
-                onFocus={() => setSugerenciasAbiertas(textoBusqueda.trim().length >= 2)}
-                onBlur={() => setSugerenciasAbiertas(false)}
-                onKeyDown={manejarTeclaBusqueda}
-                placeholder="Buscar por radicado, dependencia, documento o remitente…"
-                aria-label="Buscar radicados"
-                aria-autocomplete="list"
-                aria-controls="sugerencias-dependencias"
-                aria-expanded={sugerenciasAbiertas && sugerenciasDependencias.length > 0}
-                aria-activedescendant={
-                  indiceSugerencia >= 0
-                    ? `sugerencia-dependencia-${sugerenciasDependencias[indiceSugerencia]?.id}`
-                    : undefined
-                }
-              />
-              {sugerenciasAbiertas && sugerenciasDependencias.length > 0 && (
-                <ul
-                  id="sugerencias-dependencias"
-                  className="consulta-sugerencias"
-                  role="listbox"
-                  aria-label="Sugerencias de dependencias"
-                >
-                  {sugerenciasDependencias.map((dependencia, indice) => (
-                    <li key={dependencia.id}>
-                      <button
-                        id={`sugerencia-dependencia-${dependencia.id}`}
-                        type="button"
-                        role="option"
-                        aria-selected={indice === indiceSugerencia}
-                        onMouseDown={(evento) => evento.preventDefault()}
-                        onClick={() => seleccionarDependencia(dependencia)}
-                      >
-                        {dependencia.nombre}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <button
-                type="submit"
-                disabled={textoBusqueda.trim() === busquedaConsulta.trim()}
-              >
-                Buscar
-              </button>
-            </form>
+            <BuscadorRadicados
+              key={reinicioBusqueda}
+              dependencias={dependencias}
+              busquedaConsulta={busquedaConsulta}
+              alBuscar={confirmarBusqueda}
+              alCambiarEstadoPendiente={setBusquedaPendiente}
+            />
             <label className="consulta-alcance" htmlFor="alcance-busqueda">
               Buscar dependencia en
               <select
@@ -2125,7 +2184,7 @@ function VistaConsultaRadicados({ usuario }) {
                   ? "Cargando radicados…"
                   : mensajeError
                     ? `No se pudieron cargar radicados. ${mensajeError}`
-                    : textoBusqueda.trim() !== busquedaConsulta.trim()
+                    : busquedaPendiente
                       ? "Escribe y presiona Buscar para aplicar el texto."
                       : `Mostrando ${radicadosVisibles.length} de ${paginacion.total}. ${hayFiltrosActivos ? "Hay filtros activos." : "Sin filtros activos."}`}
               </p>
