@@ -2529,6 +2529,8 @@ describe("consulta de radicados React", () => {
 
     await user.click(screen.getByLabelText("Buscar radicados"));
     await user.paste("garcia");
+    expect(screen.getByText("RAD-002", { selector: "button" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Buscar" }));
     await user.selectOptions(
       screen.getByLabelText("Tipo de comunicación"),
       "externa",
@@ -2609,27 +2611,21 @@ describe("consulta de radicados React", () => {
     expect(screen.getByText("RAD-001", { selector: "button" })).toBeTruthy();
     await act(async () => fireEvent.click(siguiente));
     expect(screen.getByText("Página 2 de 3")).toBeTruthy();
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    try {
-      fireEvent.change(buscar, { target: { value: "final" } });
-      expect(screen.queryByText("RAD-053", { selector: "button" })).toBeNull();
-      act(() => { vi.advanceTimersByTime(249); });
-      expect(solicitarApi.mock.calls.some(([ruta]) => ruta.includes("busqueda=final"))).toBe(false);
-      act(() => { vi.advanceTimersByTime(1); });
-      vi.useRealTimers();
-      await waitFor(() => expect(screen.getByText("RAD-053", { selector: "button" })).toBeTruthy());
-      expect(screen.queryByRole("navigation", { name: "Paginación de radicados" })).toBeNull();
-      expect(solicitarApi.mock.calls.some(([ruta]) => ruta.includes("pagina=1") && ruta.includes("busqueda=final"))).toBe(true);
-    } finally {
-      vi.useRealTimers();
-    }
+    fireEvent.change(buscar, { target: { value: "final" } });
+    expect(screen.getByDisplayValue("final")).toBeTruthy();
+    expect(screen.queryByText("RAD-053", { selector: "button" })).toBeNull();
+    expect(solicitarApi.mock.calls.some(([ruta]) => ruta.includes("busqueda=final"))).toBe(false);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Buscar" })));
+    await waitFor(() => expect(screen.getByText("RAD-053", { selector: "button" })).toBeTruthy());
+    expect(screen.queryByRole("navigation", { name: "Paginación de radicados" })).toBeNull();
+    expect(solicitarApi.mock.calls.some(([ruta]) => ruta.includes("pagina=1") && ruta.includes("busqueda=final"))).toBe(true);
   }, 15000);
 
   it("busca por nombre de dependencia en el buscador principal", async () => {
     const filas = [
       {
         ...crearRadicados()[0],
-        dependencia_destino: "Oficina de Planeación",
+        dependencia_destino: "Secretaría de Gobierno",
       },
       {
         ...crearRadicados()[1],
@@ -2648,25 +2644,48 @@ describe("consulta de radicados React", () => {
     );
     await abrirConsulta();
     const buscar = screen.getByLabelText("Buscar radicados");
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    try {
-      fireEvent.change(buscar, { target: { value: "planeación" } });
-      act(() => { vi.advanceTimersByTime(249); });
-      expect(
-        solicitarApi.mock.calls.some(([ruta]) => ruta.includes("busqueda=planeaci")),
-      ).toBe(false);
-      act(() => { vi.advanceTimersByTime(1); });
-      vi.useRealTimers();
-      await waitFor(() => expect(screen.getByText("RAD-001", { selector: "button" })).toBeTruthy());
-      expect(screen.queryByText("RAD-002", { selector: "button" })).toBeNull();
+    expect(screen.getByLabelText("Buscar dependencia en").value).toBe("todos");
+    fireEvent.change(buscar, { target: { value: "secretaría de gobierno" } });
+    expect(screen.getByDisplayValue("secretaría de gobierno")).toBeTruthy();
+    expect(
+      solicitarApi.mock.calls.some(([ruta]) => ruta.includes("busqueda=secretar")),
+    ).toBe(false);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Buscar" })));
+    await waitFor(() => expect(screen.getByText("RAD-001", { selector: "button" })).toBeTruthy());
+    expect(screen.queryByText("RAD-002", { selector: "button" })).toBeNull();
+    expect(
+      solicitarApi.mock.calls.some(
+        ([ruta]) =>
+          ruta.includes("pagina=1") &&
+          ruta.includes("busqueda=secretar") &&
+          ruta.includes("dependencia_busqueda_id=3"),
+      ),
+    ).toBe(true);
+  });
+
+  it("permite separar la dependencia enviada de la recibida", async () => {
+    const base = solicitarApi.getMockImplementation();
+    solicitarApi.mockImplementation((ruta, opciones) =>
+      ruta.startsWith("/api/radicados?")
+        ? Promise.resolve(paginaRadicados(crearRadicados(), ruta))
+        : base(ruta, opciones),
+    );
+    await abrirConsulta();
+    const buscar = screen.getByLabelText("Buscar radicados");
+    fireEvent.change(screen.getByLabelText("Buscar dependencia en"), {
+      target: { value: "enviados" },
+    });
+    fireEvent.change(buscar, { target: { value: "secretaría de gobierno" } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Buscar" })));
+    await waitFor(() =>
       expect(
         solicitarApi.mock.calls.some(
-          ([ruta]) => ruta.includes("pagina=1") && ruta.includes("busqueda=planeaci"),
+          ([ruta]) =>
+            ruta.includes("alcance_dependencia=enviados") &&
+            ruta.includes("dependencia_busqueda_id=3"),
         ),
-      ).toBe(true);
-    } finally {
-      vi.useRealTimers();
-    }
+      ).toBe(true),
+    );
   });
 
   it("descarta una consulta tardia cuando se cambian los filtros", async () => {

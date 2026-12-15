@@ -129,6 +129,44 @@ button.dashboard-card {
   background: #fff;
 }
 
+.consulta-busqueda {
+  display: flex;
+  align-items: stretch;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.consulta-busqueda input {
+  min-width: 0;
+  flex: 1 1 auto;
+  width: 100%;
+  padding: 0.8rem 1rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.7rem;
+  background: #fff;
+}
+
+.consulta-busqueda button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.consulta-alcance {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.consulta-alcance select {
+  min-width: 0;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.7rem;
+  background: #fff;
+  font: inherit;
+}
+
 .consult-filters > div {
   display: flex;
   align-items: center;

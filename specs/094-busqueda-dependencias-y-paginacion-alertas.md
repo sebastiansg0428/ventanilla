@@ -26,6 +26,10 @@ listados demasiado largos.
 - Mostrar la paginación de alertas arriba y abajo del listado cuando existan
   más de cinco alertas.
 - Conservar permisos, filtros, orden, estados y contratos exitosos.
+- Confirmar la búsqueda con Enter o el botón `Buscar`, sin consultar por cada
+  tecla.
+- Mostrar el alcance de la dependencia con `Todos` como opción inicial y
+  permitir `Recibidos`, `Enviados` y `Asignados`.
 
 # Fuera de alcance
 
@@ -37,8 +41,12 @@ listados demasiado largos.
 # Comportamiento visible
 
 - El placeholder del buscador indica que también admite dependencias.
-- La búsqueda conserva el retardo existente de 250 ms para evitar una solicitud
-  por cada tecla inmediata.
+- El texto aparece inmediatamente mientras se escribe y la consulta se ejecuta
+  al presionar Enter o `Buscar`.
+- El catálogo ya cargado de dependencias ofrece sugerencias en el campo
+  existente y una coincidencia exacta usa el identificador de la dependencia.
+- `Todos` combina las relaciones; los otros alcances restringen los campos de
+  dependencia consultados.
 - Las alertas muestran `Página X de Y` y el rango visible.
 - Los botones `Anteriores` y `Siguientes` aparecen solo cuando hay más de una
   página.
@@ -54,6 +62,10 @@ listados demasiado largos.
 # Criterios de aceptación
 
 - El buscador existente encuentra un radicado por nombre de dependencia.
+- Escribir no dispara solicitudes hasta confirmar la búsqueda.
+- La búsqueda exacta de una dependencia usa su identificador preparado.
+- El alcance `Todos` es el valor inicial y se puede cambiar a recibidos,
+  enviados o asignados.
 - La búsqueda anterior por radicado, documento y remitente continúa funcionando.
 - El backend mantiene parámetros preparados y permisos existentes.
 - `/api/alertas` se solicita con `limite=5`.

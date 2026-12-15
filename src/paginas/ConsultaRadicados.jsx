@@ -375,6 +375,8 @@ function VistaConsultaRadicados({ usuario }) {
   const [radicados, setRadicados] = useState([]);
   const [dependencias, setDependencias] = useState([]);
   const [textoBusqueda, setTextoBusqueda] = useState("");
+  const [dependenciaBusquedaId, setDependenciaBusquedaId] = useState("");
+  const [alcanceBusqueda, setAlcanceBusqueda] = useState("todos");
   const [soloCriticos, setSoloCriticos] = useState(false);
   const [soloHoy, setSoloHoy] = useState(false);
   const [filtroComunicacion, setFiltroComunicacion] = useState("");
@@ -634,13 +636,18 @@ function VistaConsultaRadicados({ usuario }) {
     return true;
   }
 
-  useEffect(() => {
-    const temporizador = setTimeout(
-      () => setBusquedaConsulta(textoBusqueda.trim()),
-      250,
+  function ejecutarBusqueda(evento) {
+    evento?.preventDefault();
+    const dependencia = dependencias.find(
+      (item) => normalizarTexto(item.nombre) === normalizarTexto(textoBusqueda.trim()),
     );
-    return () => clearTimeout(temporizador);
-  }, [textoBusqueda]);
+    setDependenciaBusquedaId(dependencia ? String(dependencia.id) : "");
+    setBusquedaConsulta(textoBusqueda.trim());
+  }
+
+  function cambiarTextoBusqueda(evento) {
+    setTextoBusqueda(evento.target.value);
+  }
 
   const claveFechaHoy = obtenerFechaBogota(new Date());
   const parametrosConsulta = new URLSearchParams({
@@ -650,6 +657,10 @@ function VistaConsultaRadicados({ usuario }) {
     tipo_comunicacion: filtroComunicacion,
     presentacion: esDependencia ? "detallada" : "agrupada",
   });
+  if (alcanceBusqueda !== "todos")
+    parametrosConsulta.set("alcance_dependencia", alcanceBusqueda);
+  if (dependenciaBusquedaId)
+    parametrosConsulta.set("dependencia_busqueda_id", dependenciaBusquedaId);
   if (indicadorConsulta !== "total") {
     parametrosConsulta.set("indicador", indicadorConsulta);
   }
@@ -661,10 +672,12 @@ function VistaConsultaRadicados({ usuario }) {
 
   useEffect(() => {
     let vigente = true;
+    const controlador = new AbortController();
     setCargando(true);
     setMensajeError("");
     solicitarApi(
       `/api/radicados?pagina=${paginaConsulta}&limite=25&${filtrosConsulta}`,
+      { signal: controlador.signal },
     )
       .then((respuesta) => respuesta.json())
       .then((resultadoRadicados) => {
@@ -703,6 +716,7 @@ function VistaConsultaRadicados({ usuario }) {
       });
     return () => {
       vigente = false;
+      controlador.abort();
     };
   }, [
     usuario.id,
@@ -1604,7 +1618,8 @@ function VistaConsultaRadicados({ usuario }) {
     soloCriticos ||
     soloHoy ||
     filtroComunicacion ||
-    textoBusqueda.trim() ||
+    busquedaConsulta.trim() ||
+    alcanceBusqueda !== "todos" ||
     indicadorConsulta !== "total" ||
     fechaDesde ||
     fechaHasta;
@@ -1647,18 +1662,31 @@ function VistaConsultaRadicados({ usuario }) {
           onRemove: () => setFiltroComunicacion(""),
         }
       : null,
-    textoBusqueda.trim()
+    busquedaConsulta.trim()
       ? {
           key: "busqueda",
-          label: `Búsqueda: ${textoBusqueda.trim()}`,
-          onRemove: () => setTextoBusqueda(""),
+          label: `Búsqueda: ${busquedaConsulta.trim()}`,
+          onRemove: () => {
+            setTextoBusqueda("");
+            setDependenciaBusquedaId("");
+            setBusquedaConsulta("");
+          },
+        }
+      : null,
+    alcanceBusqueda !== "todos"
+      ? {
+          key: "alcance-dependencia",
+          label: `Dependencia: ${alcanceBusqueda === "recibidos" ? "recibidos" : alcanceBusqueda === "enviados" ? "enviados" : "asignados"}`,
+          onRemove: () => setAlcanceBusqueda("todos"),
         }
       : null,
   ].filter(Boolean);
 
   function limpiarFiltros() {
     setTextoBusqueda("");
+    setDependenciaBusquedaId("");
     setBusquedaConsulta("");
+    setAlcanceBusqueda("todos");
     setSoloCriticos(false);
     setSoloHoy(false);
     setFiltroComunicacion("");
@@ -1955,15 +1983,42 @@ function VistaConsultaRadicados({ usuario }) {
               </p>
             </div>
             <label htmlFor="busqueda-radicados">Buscar radicados</label>
-            <input
-              id="busqueda-radicados"
-              name="busqueda_radicados"
-              value={textoBusqueda}
-              maxLength={150}
-              onChange={(evento) => setTextoBusqueda(evento.target.value)}
-              placeholder="Buscar por radicado, dependencia, documento o remitente…"
-              aria-label="Buscar radicados"
-            />
+            <form className="consulta-busqueda" onSubmit={ejecutarBusqueda}>
+              <input
+                id="busqueda-radicados"
+                name="busqueda_radicados"
+                value={textoBusqueda}
+                maxLength={150}
+                onChange={cambiarTextoBusqueda}
+                list="dependencias-busqueda"
+                placeholder="Buscar por radicado, dependencia, documento o remitente…"
+                aria-label="Buscar radicados"
+              />
+              <datalist id="dependencias-busqueda">
+                {dependencias.map((dependencia) => (
+                  <option key={dependencia.id} value={dependencia.nombre} />
+                ))}
+              </datalist>
+              <button
+                type="submit"
+                disabled={textoBusqueda.trim() === busquedaConsulta.trim()}
+              >
+                Buscar
+              </button>
+            </form>
+            <label className="consulta-alcance" htmlFor="alcance-busqueda">
+              Buscar dependencia en
+              <select
+                id="alcance-busqueda"
+                value={alcanceBusqueda}
+                onChange={(evento) => setAlcanceBusqueda(evento.target.value)}
+              >
+                <option value="todos">Todos</option>
+                <option value="recibidos">Recibidos / destino</option>
+                <option value="enviados">Enviados / remitente</option>
+                <option value="asignados">Asignados / seguimiento</option>
+              </select>
+            </label>
             {esDependencia && (
               <label
                 className="consulta-tipo"
@@ -1992,7 +2047,9 @@ function VistaConsultaRadicados({ usuario }) {
                   ? "Cargando radicados…"
                   : mensajeError
                     ? `No se pudieron cargar radicados. ${mensajeError}`
-                    : `Mostrando ${radicadosVisibles.length} de ${paginacion.total}. ${hayFiltrosActivos ? "Hay filtros activos." : "Sin filtros activos."}`}
+                    : textoBusqueda.trim() !== busquedaConsulta.trim()
+                      ? "Escribe y presiona Buscar para aplicar el texto."
+                      : `Mostrando ${radicadosVisibles.length} de ${paginacion.total}. ${hayFiltrosActivos ? "Hay filtros activos." : "Sin filtros activos."}`}
               </p>
               {!esDependencia && !cargando && !mensajeError && (
                 <p>{paginacion.total} registros coinciden con los filtros.</p>
