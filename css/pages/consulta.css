@@ -340,16 +340,22 @@
 .consulta-dependencia .consult-filters > div > p {
   margin: 0;
 }
-.consulta-dependencia .consult-filters button {
+.consulta-dependencia .consult-filters .consulta-busqueda > button {
   min-height: 2.75rem;
   border: 1px solid #1d4ed8;
   background: #1d4ed8;
   font-weight: 700;
 }
-.consulta-dependencia .consult-filters button:disabled {
+.consulta-dependencia .consult-filters .consulta-busqueda > button:disabled {
   border-color: #cbd5e1;
   background: #e2e8f0;
   color: #64748b;
+}
+.consulta-dependencia .consulta-alcance > label,
+.consulta-ventanilla .consulta-alcance > label {
+  color: #334155;
+  font-size: 0.82rem;
+  font-weight: 700;
 }
 .consulta-dependencia .consulta-sugerencias button,
 .consulta-ventanilla .consulta-sugerencias button {
@@ -364,6 +370,8 @@
   font: inherit;
   font-weight: 600;
   text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
 }
 .consulta-dependencia .consulta-sugerencias button:hover,
 .consulta-dependencia .consulta-sugerencias button[aria-selected="true"],
@@ -372,6 +380,11 @@
   border-color: transparent;
   background: #eff6ff;
   color: #1d4ed8;
+}
+.consulta-dependencia .consulta-sugerencias button:focus-visible,
+.consulta-ventanilla .consulta-sugerencias button:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: -2px;
 }
 .consulta-dependencia .table-card {
   border-color: #dbe5ef;
@@ -665,13 +678,13 @@
 .consulta-ventanilla .consult-filters > div > p {
   margin: 0;
 }
-.consulta-ventanilla .consult-filters button {
+.consulta-ventanilla .consult-filters .consulta-busqueda > button {
   min-height: 2.75rem;
   border: 1px solid #1d4ed8;
   background: #1d4ed8;
   font-weight: 700;
 }
-.consulta-ventanilla .consult-filters button:disabled {
+.consulta-ventanilla .consult-filters .consulta-busqueda > button:disabled {
   border-color: #cbd5e1;
   background: #e2e8f0;
   color: #64748b;

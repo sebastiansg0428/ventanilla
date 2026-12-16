@@ -189,6 +189,12 @@ button.dashboard-card {
   font: inherit;
 }
 
+.consulta-alcance small {
+  color: #64748b;
+  font-size: 0.78rem;
+  font-weight: 400;
+}
+
 .consult-filters > div {
   display: flex;
   align-items: center;

@@ -1,7 +1,7 @@
 ---
 id: FE-094
 title: Búsqueda por dependencia y paginación compacta de alertas
-status: implementing
+status: completed
 risk: medium
 repositories:
   - ventanilla
@@ -40,14 +40,28 @@ listados demasiado largos.
 
 # Comportamiento visible
 
-- El placeholder del buscador indica que también admite dependencias.
+- El placeholder del buscador indica que admite dependencias para Administrador
+  y Ventanilla; para Funcionario indica número de radicado, nombre del
+  remitente, CC o NIT.
 - El texto aparece inmediatamente mientras se escribe y la consulta se ejecuta
   al presionar Enter o `Buscar`.
 - El catálogo ya cargado de dependencias ofrece sugerencias en el campo
   existente, limita la lista a ocho coincidencias y una coincidencia exacta usa
   el identificador de la dependencia.
+- El texto del alcance, el selector y la confirmación del alcance son controles
+  independientes; solo el selector abre sus opciones.
+- Las sugerencias tienen contraste visible, estado hover y foco de teclado.
+  `ArrowUp` y `ArrowDown` cambian la sugerencia activa sin cerrar la lista;
+  `Enter` confirma la sugerencia y `Tab` acepta la sugerencia activa antes de
+  continuar la navegación.
 - `Todos` combina las relaciones; los otros alcances restringen los campos de
   dependencia consultados.
+- El selector se aplica al cambiarlo, envía siempre `alcance_dependencia` y
+  muestra el alcance confirmado por el servidor. El campo heredado `vista` no
+  sustituye este filtro.
+- La búsqueda por dependencia y sus sugerencias solo están disponibles para
+  Administrador y Ventanilla. Funcionario conserva únicamente la búsqueda
+  básica por radicado, nombre y documento.
 - Las alertas muestran `Página X de Y` y el rango visible.
 - Los botones `Anteriores` y `Siguientes` aparecen solo cuando hay más de una
   página.
@@ -69,6 +83,15 @@ listados demasiado largos.
 - La búsqueda exacta de una dependencia usa su identificador preparado.
 - El alcance `Todos` es el valor inicial y se puede cambiar a recibidos,
   enviados o asignados.
+- El texto “Buscar dependencia en” no abre el selector al recibir el foco o un
+  clic; únicamente la interacción directa con el `<select>` despliega sus
+  opciones.
+- Recibidos puede compartir radicados globales con Asignados, porque una
+  asignación visible también representa una recepción por dependencia; Enviados
+  evalúa únicamente la dependencia remitente y Asignados únicamente el
+  seguimiento.
+- Para Funcionario no se muestran el selector ni las sugerencias de
+  dependencia, y sus solicitudes no incluyen filtros de dependencia.
 - La búsqueda anterior por radicado, documento y remitente continúa funcionando.
 - El backend mantiene parámetros preparados y permisos existentes.
 - `/api/alertas` se solicita con `limite=5`.
@@ -89,5 +112,9 @@ listados demasiado largos.
 
 # Revisión manual
 
-Pendiente de validar en escritorio y móvil con roles administrador, ventanilla
-y funcionario.
+Validada por el usuario en la aplicación con los roles Administrador, Ventanilla
+y Funcionario. El placeholder de Funcionario muestra únicamente número de
+radicado, nombre del remitente, CC o NIT; Administrador y Ventanilla conservan
+la referencia a dependencia. También se confirmó que Funcionario no obtiene
+resultados de otras dependencias y que Administrador/Ventanilla sí pueden
+consultarlas.

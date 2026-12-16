@@ -67,6 +67,11 @@ test("buscador confirma el texto y separa el alcance de dependencia", async ({ p
   const sugerencias = page.getByRole("listbox", { name: "Sugerencias de dependencias" });
   await expect(sugerencias).toBeVisible();
   await expect(sugerencias.getByRole("option")).toHaveCount(1);
+  await expect(sugerencias).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(sugerencias.getByRole("option")).toHaveCSS(
+    "background-color",
+    "rgb(255, 255, 255)",
+  );
   await expect(page.locator("datalist")).toHaveCount(0);
   expect(calls.filter((llamada) => llamada.includes("/api/radicados?") && llamada.includes("busqueda=Talento+Humano"))).toHaveLength(0);
   await busqueda.fill("Talento Humano");
@@ -76,6 +81,7 @@ test("buscador confirma el texto y separa el alcance de dependencia", async ({ p
   await expect(page.getByLabel("Buscar dependencia en")).toHaveValue("todos");
   await page.getByLabel("Buscar dependencia en").selectOption("enviados");
   await expect.poll(() => calls.some((llamada) => llamada.includes("alcance_dependencia=enviados"))).toBe(true);
+  await expect(page.getByText("Aplicado: Enviados / remitente")).toBeVisible();
   await assertNoHorizontalOverflow(page);
   assertAllowedCalls(calls, CONSULTA_CALLS);
 });
@@ -95,6 +101,30 @@ test("alertas muestran cinco resultados por página y controles arriba y abajo",
   await expect(page.getByText("RAD-ALERTA-VISUAL-06")).toBeVisible();
   expect(calls.some((llamada) => llamada.includes("/api/alertas?") && llamada.includes("limite=5"))).toBe(true);
   await assertNoHorizontalOverflow(page);
+  assertAllowedCalls(calls, CONSULTA_CALLS);
+});
+
+test("funcionario conserva solo la búsqueda básica", async ({ page }) => {
+  const calls = await mockApi(page, { user: FUNCIONARIO_USER });
+  await page.goto("/consultar.html");
+  await expect(page.getByLabel("Buscar dependencia en")).toHaveCount(0);
+  await expect(page.getByLabel("Buscar radicados")).toHaveAttribute(
+    "placeholder",
+    "Buscar por número de radicado, nombre del remitente, CC o NIT…",
+  );
+  await page.getByLabel("Buscar radicados").fill("Talento Humano");
+  await expect(page.getByRole("listbox", { name: "Sugerencias de dependencias" }))
+    .toHaveCount(0);
+  await page.getByRole("button", { name: "Buscar", exact: true }).click();
+  await expect.poll(() => calls.some(
+    (llamada) => llamada.includes("/api/radicados?") &&
+      llamada.includes("busqueda=Talento+Humano"),
+  )).toBe(true);
+  expect(calls.some(
+    (llamada) => llamada.includes("/api/radicados?") &&
+      (llamada.includes("alcance_dependencia=") ||
+        llamada.includes("dependencia_busqueda_id=")),
+  )).toBe(false);
   assertAllowedCalls(calls, CONSULTA_CALLS);
 });
 

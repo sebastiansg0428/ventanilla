@@ -51,6 +51,13 @@ const ETIQUETAS_INDICADOR = {
   traslados_pendientes: "Traslados pendientes",
   respuestas_externas: "Respuestas externas",
 };
+const ALCANCES_DEPENDENCIA = ["todos", "recibidos", "enviados", "asignados"];
+const ETIQUETAS_ALCANCE_DEPENDENCIA = {
+  todos: "Todos",
+  recibidos: "Recibidos / destino",
+  enviados: "Enviados / remitente",
+  asignados: "Asignados / seguimiento",
+};
 const LIMITE_ALERTAS = 5;
 const NOMBRES_PLANTILLA = {
   general: "Respuesta general",
@@ -370,6 +377,7 @@ function PanelConsulta({ habilitado, id, actual, children }) {
 
 const BuscadorRadicados = memo(function BuscadorRadicados({
   dependencias,
+  puedeBuscarDependencia,
   busquedaConsulta,
   alBuscar,
   alCambiarEstadoPendiente,
@@ -457,6 +465,8 @@ const BuscadorRadicados = memo(function BuscadorRadicados({
       );
     } else if (evento.key === "Enter" && indiceSugerencia >= 0) {
       confirmarBusqueda(evento, sugerenciasDependencias[indiceSugerencia]);
+    } else if (evento.key === "Tab" && indiceSugerencia >= 0) {
+      seleccionarDependencia(sugerenciasDependencias[indiceSugerencia]);
     }
   }
 
@@ -473,7 +483,11 @@ const BuscadorRadicados = memo(function BuscadorRadicados({
         }
         onBlur={() => setSugerenciasAbiertas(false)}
         onKeyDown={manejarTeclaBusqueda}
-        placeholder="Buscar por radicado, dependencia, documento o remitente…"
+        placeholder={
+          puedeBuscarDependencia
+            ? "Buscar por radicado, dependencia, documento o remitente…"
+            : "Buscar por número de radicado, nombre del remitente, CC o NIT…"
+        }
         aria-label="Buscar radicados"
         aria-autocomplete="list"
         aria-controls="sugerencias-dependencias"
@@ -499,6 +513,7 @@ const BuscadorRadicados = memo(function BuscadorRadicados({
                 id={`sugerencia-dependencia-${dependencia.id}`}
                 type="button"
                 role="option"
+                tabIndex={-1}
                 aria-selected={indice === indiceSugerencia}
                 onMouseDown={(evento) => evento.preventDefault()}
                 onClick={() => seleccionarDependencia(dependencia)}
@@ -522,6 +537,9 @@ const BuscadorRadicados = memo(function BuscadorRadicados({
 function VistaConsultaRadicados({ usuario }) {
   const filtrosIniciales = obtenerFiltrosInicialesConsulta();
   const esDependencia = usuario.rol === "funcionario";
+  const puedeBuscarDependencia = ["administrador", "ventanilla"].includes(
+    usuario.rol,
+  );
   const [pestanaConsulta, setPestanaConsulta] = useState("radicados");
   const pestanaAnterior = useRef("radicados");
   const [resumenRespuestasInternas, setResumenRespuestasInternas] =
@@ -534,6 +552,7 @@ function VistaConsultaRadicados({ usuario }) {
   const [dependencias, setDependencias] = useState([]);
   const [dependenciaBusquedaId, setDependenciaBusquedaId] = useState("");
   const [alcanceBusqueda, setAlcanceBusqueda] = useState("todos");
+  const [alcanceAplicado, setAlcanceAplicado] = useState("todos");
   const [busquedaPendiente, setBusquedaPendiente] = useState(false);
   const [reinicioBusqueda, setReinicioBusqueda] = useState(0);
   const [soloCriticos, setSoloCriticos] = useState(false);
@@ -810,9 +829,9 @@ function VistaConsultaRadicados({ usuario }) {
     tipo_comunicacion: filtroComunicacion,
     presentacion: esDependencia ? "detallada" : "agrupada",
   });
-  if (alcanceBusqueda !== "todos")
+  if (puedeBuscarDependencia)
     parametrosConsulta.set("alcance_dependencia", alcanceBusqueda);
-  if (dependenciaBusquedaId)
+  if (puedeBuscarDependencia && dependenciaBusquedaId)
     parametrosConsulta.set("dependencia_busqueda_id", dependenciaBusquedaId);
   if (indicadorConsulta !== "total") {
     parametrosConsulta.set("indicador", indicadorConsulta);
@@ -848,12 +867,23 @@ function VistaConsultaRadicados({ usuario }) {
           throw new Error(
             "La respuesta de radicados no tiene el formato esperado.",
           );
+        const alcanceRespuesta =
+          resultadoRadicados.alcance_dependencia ?? alcanceBusqueda;
+        if (
+          !ALCANCES_DEPENDENCIA.includes(alcanceRespuesta) ||
+          (resultadoRadicados.alcance_dependencia &&
+            alcanceRespuesta !== alcanceBusqueda)
+        )
+          throw new Error(
+            "El servidor devolvió un alcance de dependencia diferente al solicitado.",
+          );
         setRadicados(resultadoRadicados.radicados);
         setPaginacion({
           total: resultadoRadicados.total,
           paginas: resultadoRadicados.paginas,
         });
         setResumenConsulta(resultadoRadicados.resumen);
+        setAlcanceAplicado(alcanceRespuesta);
         if (paginaConsulta > Math.max(1, resultadoRadicados.paginas)) {
           setNavegacion({
             filtros: filtrosConsulta,
@@ -1778,7 +1808,7 @@ function VistaConsultaRadicados({ usuario }) {
     soloHoy ||
     filtroComunicacion ||
     busquedaConsulta.trim() ||
-    alcanceBusqueda !== "todos" ||
+    (puedeBuscarDependencia && alcanceBusqueda !== "todos") ||
     indicadorConsulta !== "total" ||
     fechaDesde ||
     fechaHasta;
@@ -1828,10 +1858,10 @@ function VistaConsultaRadicados({ usuario }) {
           onRemove: limpiarBusqueda,
         }
       : null,
-    alcanceBusqueda !== "todos"
+    puedeBuscarDependencia && alcanceBusqueda !== "todos"
       ? {
           key: "alcance-dependencia",
-          label: `Dependencia: ${alcanceBusqueda === "recibidos" ? "recibidos" : alcanceBusqueda === "enviados" ? "enviados" : "asignados"}`,
+          label: `Dependencia: ${ETIQUETAS_ALCANCE_DEPENDENCIA[alcanceBusqueda]}`,
           onRemove: () => setAlcanceBusqueda("todos"),
         }
       : null,
@@ -2138,24 +2168,34 @@ function VistaConsultaRadicados({ usuario }) {
             <label htmlFor="busqueda-radicados">Buscar radicados</label>
             <BuscadorRadicados
               key={reinicioBusqueda}
-              dependencias={dependencias}
+              dependencias={puedeBuscarDependencia ? dependencias : []}
+              puedeBuscarDependencia={puedeBuscarDependencia}
               busquedaConsulta={busquedaConsulta}
               alBuscar={confirmarBusqueda}
               alCambiarEstadoPendiente={setBusquedaPendiente}
             />
-            <label className="consulta-alcance" htmlFor="alcance-busqueda">
-              Buscar dependencia en
-              <select
-                id="alcance-busqueda"
-                value={alcanceBusqueda}
-                onChange={(evento) => setAlcanceBusqueda(evento.target.value)}
-              >
-                <option value="todos">Todos</option>
-                <option value="recibidos">Recibidos / destino</option>
-                <option value="enviados">Enviados / remitente</option>
-                <option value="asignados">Asignados / seguimiento</option>
-              </select>
-            </label>
+            {puedeBuscarDependencia && (
+              <div className="consulta-alcance">
+                <label htmlFor="alcance-busqueda">Buscar dependencia en</label>
+                <select
+                  id="alcance-busqueda"
+                  value={alcanceBusqueda}
+                  onChange={(evento) => setAlcanceBusqueda(evento.target.value)}
+                  aria-label="Buscar dependencia en"
+                  aria-describedby="alcance-busqueda-ayuda"
+                >
+                  <option value="todos">Todos</option>
+                  <option value="recibidos">Recibidos / destino</option>
+                  <option value="enviados">Enviados / remitente</option>
+                  <option value="asignados">Asignados / seguimiento</option>
+                </select>
+                <small id="alcance-busqueda-ayuda">
+                  {cargando
+                    ? "Actualizando este alcance…"
+                    : `Aplicado: ${ETIQUETAS_ALCANCE_DEPENDENCIA[alcanceAplicado]}`}
+                </small>
+              </div>
+            )}
             {esDependencia && (
               <label
                 className="consulta-tipo"
@@ -2179,7 +2219,11 @@ function VistaConsultaRadicados({ usuario }) {
               </label>
             )}
             <div>
-              <p role="status" aria-live="polite">
+              <p
+                role="status"
+                aria-label="Estado de la consulta de radicados"
+                aria-live="polite"
+              >
                 {cargando
                   ? "Cargando radicados…"
                   : mensajeError

@@ -68,6 +68,15 @@ function paginaRadicados(radicados, ruta) {
   const normalizar = valor => String(valor || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const hoy = obtenerFechaBogota(new Date());
   const critico = r => ["alerta", "vencido"].includes(r.semaforo?.nivel);
+  const alcance = parametros.get("alcance_dependencia") || "todos";
+  const camposDependencia = parametros.get("presentacion") === "detallada"
+    ? []
+    : {
+        todos: ["dependencia_destino", "dependencia_remitente", "seguimiento_dependencia_nombre"],
+        recibidos: ["dependencia_destino", "seguimiento_dependencia_nombre"],
+        enviados: ["dependencia_remitente"],
+        asignados: ["seguimiento_dependencia_nombre"],
+      }[alcance];
   const clase = r => {
     const valor = normalizar(r.tipo_comunicacion || r.tipo_documento);
     return valor.includes("interna") ? "interna" : valor.includes("externa") ? "externa" : "sin-tipo";
@@ -78,9 +87,7 @@ function paginaRadicados(radicados, ruta) {
       "remitente_nombre",
       "remitente_documento",
       "remitente_nit",
-      "dependencia_destino",
-      "dependencia_remitente",
-      "seguimiento_dependencia_nombre",
+      ...camposDependencia,
     ]
       .some(campo => normalizar(r[campo]).includes(normalizar(parametros.get("busqueda"))))) &&
     (parametros.get("hoy") !== "1" || obtenerDiaRadicacion(r) === hoy) &&
@@ -92,6 +99,7 @@ function paginaRadicados(radicados, ruta) {
     paginas: Math.ceil(filtrados.length / limite),
     resumen: { total: radicados.length, hoy: radicados.filter(r => obtenerDiaRadicacion(r) === hoy).length,
       criticos: radicados.filter(critico).length },
+    alcance_dependencia: alcance,
     radicados: filtrados.slice((pagina - 1) * limite, pagina * limite) });
 }
 
@@ -1044,6 +1052,9 @@ describe("consulta de radicados React", () => {
     expect(screen.getByRole("button", { name: "Gestionar traslados" })).toBeTruthy();
     expect(screen.getByRole("link", { name: /Registrar nuevo radicado/ })).toBeTruthy();
     expect(screen.getByLabelText("Buscar radicados")).toBeTruthy();
+    expect(screen.getByLabelText("Buscar radicados").placeholder).toBe(
+      "Buscar por radicado, dependencia, documento o remitente…",
+    );
     expect(screen.getByLabelText("Tipo de comunicación")).toBeTruthy();
     expect(screen.getByRole("region", { name: "Listado de radicados" })).toBeTruthy();
   });
@@ -2650,6 +2661,18 @@ describe("consulta de radicados React", () => {
     const sugerencias = screen.getByRole("listbox", { name: "Sugerencias de dependencias" });
     expect(sugerencias).toBeTruthy();
     expect(within(sugerencias).getAllByRole("option")).toHaveLength(1);
+    expect(screen.getByLabelText("Buscar dependencia en").closest("label")).toBeNull();
+    fireEvent.keyDown(buscar, { key: "ArrowDown" });
+    expect(sugerencias).toBeTruthy();
+    expect(buscar.getAttribute("aria-activedescendant")).toBe(
+      "sugerencia-dependencia-3",
+    );
+    expect(within(sugerencias).getByRole("option").getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    fireEvent.keyDown(buscar, { key: "Tab" });
+    expect(buscar.value).toBe("Secretaría de Gobierno");
+    expect(screen.queryByRole("listbox", { name: "Sugerencias de dependencias" })).toBeNull();
     fireEvent.change(buscar, { target: { value: "secretaría de gobierno" } });
     expect(screen.getByDisplayValue("secretaría de gobierno")).toBeTruthy();
     expect(
@@ -2691,6 +2714,106 @@ describe("consulta de radicados React", () => {
         ),
       ).toBe(true),
     );
+  });
+
+  it("devuelve conjuntos distintos según el alcance de dependencia", async () => {
+    const radicados = crearRadicados().map((radicado, indice) => ({
+      ...radicado,
+      dependencia_destino: indice === 0 ? "Talento Humano" : "Otra dependencia",
+      dependencia_remitente: indice === 1 ? "Talento Humano" : "Otra dependencia",
+      seguimiento_dependencia_nombre: indice === 2 ? "Talento Humano" : "Otra dependencia",
+    }));
+    const base = solicitarApi.getMockImplementation();
+    solicitarApi.mockImplementation((ruta, opciones) =>
+      ruta.startsWith("/api/radicados?")
+        ? Promise.resolve(paginaRadicados(radicados, ruta))
+        : base(ruta, opciones),
+    );
+
+    await abrirConsulta();
+    const buscar = screen.getByLabelText("Buscar radicados");
+    fireEvent.change(buscar, { target: { value: "Talento Humano" } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Buscar" })));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("status", { name: "Estado de la consulta de radicados" })
+          .textContent,
+      ).toContain("Mostrando 3 de 3"),
+    );
+
+    const alcance = screen.getByLabelText("Buscar dependencia en");
+    const resultadosEsperados = [
+      ["recibidos", "Mostrando 2 de 2", ["RAD-001", "RAD-003"]],
+      ["enviados", "Mostrando 1 de 1", ["RAD-002"]],
+      ["asignados", "Mostrando 1 de 1", ["RAD-003"]],
+    ];
+    for (const [valor, resumen, radicadosEsperados] of resultadosEsperados) {
+      fireEvent.change(alcance, { target: { value: valor } });
+      await waitFor(() =>
+        expect(
+          screen.getByRole("status", { name: "Estado de la consulta de radicados" })
+            .textContent,
+        ).toContain(resumen),
+      );
+      for (const radicado of radicadosEsperados)
+        expect(screen.getByText(radicado, { selector: "button" })).toBeTruthy();
+      expect(
+        solicitarApi.mock.calls.some(
+          ([ruta]) =>
+            ruta.includes(`alcance_dependencia=${valor}`) &&
+            ruta.includes("busqueda=Talento+Humano"),
+        ),
+      ).toBe(true);
+    }
+  });
+
+  it("limita al funcionario a la búsqueda básica", async () => {
+    confirmarSesion.mockResolvedValue({
+      ...usuario,
+      rol: "funcionario",
+      dependencia_id: 3,
+    });
+    await abrirConsulta();
+
+    expect(screen.queryByLabelText("Buscar dependencia en")).toBeNull();
+    expect(
+      screen.queryByRole("listbox", { name: "Sugerencias de dependencias" }),
+    ).toBeNull();
+
+    const buscar = screen.getByLabelText("Buscar radicados");
+    expect(buscar.placeholder).toBe(
+      "Buscar por número de radicado, nombre del remitente, CC o NIT…",
+    );
+    fireEvent.change(buscar, { target: { value: "Talento Humano" } });
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Buscar" })),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("status", { name: "Estado de la consulta de radicados" })
+          .textContent,
+      ).toContain("Mostrando 0 de 0"),
+    );
+    expect(
+      solicitarApi.mock.calls.some(
+        ([ruta]) =>
+          ruta.startsWith("/api/radicados?") &&
+          (ruta.includes("alcance_dependencia=") ||
+            ruta.includes("dependencia_busqueda_id=")),
+      ),
+    ).toBe(false);
+
+    fireEvent.change(buscar, { target: { value: "Ana García" } });
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Buscar" })),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("status", { name: "Estado de la consulta de radicados" })
+          .textContent,
+      ).toContain("Mostrando 1 de 1"),
+    );
+    expect(screen.getByText("RAD-001", { selector: "button" })).toBeTruthy();
   });
 
   it("descarta una consulta tardia cuando se cambian los filtros", async () => {
