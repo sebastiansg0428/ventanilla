@@ -1,15 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { solicitarApi } from "../servicios/api";
 import { convertirFechaBogota, formatearFechaHoraLocalBogota } from "../servicios/fechas.js";
-
-function crearClaveIdempotencia() {
-  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
-  const valores = globalThis.crypto?.getRandomValues?.(new Uint8Array(16)) || Uint8Array.from({ length: 16 }, () => Math.floor(Math.random() * 256));
-  valores[6] = (valores[6] & 0x0f) | 0x40;
-  valores[8] = (valores[8] & 0x3f) | 0x80;
-  const hexadecimal = Array.from(valores, valor => valor.toString(16).padStart(2, "0")).join("");
-  return `${hexadecimal.slice(0, 8)}-${hexadecimal.slice(8, 12)}-${hexadecimal.slice(12, 16)}-${hexadecimal.slice(16, 20)}-${hexadecimal.slice(20)}`;
-}
+import { crearClaveIdempotencia } from "../servicios/idempotencia";
 
 function encabezadosPublicos(token, extras = {}) {
   return { Authorization: `Bearer ${token}`, ...extras };

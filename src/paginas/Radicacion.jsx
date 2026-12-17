@@ -14,6 +14,7 @@ import {
 } from "../componentes/Compartidos";
 import { solicitarApi } from "../servicios/api";
 import { crearPdfComprobante } from "../servicios/comprobante";
+import { crearClaveIdempotencia } from "../servicios/idempotencia";
 
 export function PaginaRadicacion() {
   return (
@@ -234,7 +235,7 @@ function FormularioRadicacion({ usuario }) {
         archivosSeleccionados.forEach((archivo) =>
           datosFormulario.append("archivos", archivo),
         );
-        intentoRadicacion.current = { clave: crypto.randomUUID(), datos: datosFormulario, tramite };
+        intentoRadicacion.current = { clave: crearClaveIdempotencia(), datos: datosFormulario, tramite };
       }
       const respuesta = await solicitarApi("/api/radicados", {
         method: "POST",
