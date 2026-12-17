@@ -93,7 +93,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
         estadoAlertas.textContent = 'Consultando alertas...';
         try {
-            const response = await apiFetch(`/api/alertas?dependencia_id=${encodeURIComponent(dependencia)}`);
+            const response = await apiFetch(`/api/alertas?pagina=1&limite=100&dependencia_id=${encodeURIComponent(dependencia)}`);
             if (response.status === 404) {
                 throw new Error('El servidor activo no ofrece /api/alertas. Inicia el backend actualizado.');
             }
@@ -577,7 +577,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     // Consumir API del Backend
     await cargarDependenciasAlertas();
     try {
-        const response = await apiFetch('/api/radicados');
+        const response = await apiFetch('/api/radicados?pagina=1&limite=100');
         const resultado = await response.json();
 
         if (response.ok && resultado.success && Array.isArray(resultado.radicados)) {

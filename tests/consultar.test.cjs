@@ -244,7 +244,8 @@ test('funcionario has a fixed dependency ID and automatically loads its alerts',
     assert.equal(app.get('alertas-dependencia').disabled, true);
     assert.equal(app.get('alertas-dependencia').value, '7');
     assert.equal(app.get('actualizar-alertas').disabled, false);
-    assert.ok(app.requests.some(request => request.url.endsWith('/api/alertas?dependencia_id=7')));
+    assert.ok(app.requests.some(request =>
+        request.url.endsWith('/api/alertas?pagina=1&limite=100&dependencia_id=7')));
     assert.ok(app.requests.every(request => request.options.headers.get('Authorization') === 'Bearer test-token'));
     assert.doesNotMatch(app.get('tabla-radicados').innerHTML, /<select disabled/);
 });
@@ -682,7 +683,8 @@ test('alerts use catalog IDs independently of radicados, separate levels and ref
     assert.deepEqual(app.get('alertas-dependencia').children.map(option => option.value), ['', '7', '8']);
     app.get('alertas-dependencia').value = '7';
     await app.get('alertas-dependencia').emit('change');
-    assert.equal(app.requests.at(-1).url, 'http://localhost:3000/api/alertas?dependencia_id=7');
+    assert.equal(app.requests.at(-1).url,
+        'http://localhost:3000/api/alertas?pagina=1&limite=100&dependencia_id=7');
     assert.match(app.get('alertas-proximos').children[0].textContent, /A.*Próximo a vencer.*2026-10-08/);
     assert.match(app.get('alertas-vencidos').children[0].textContent, /B.*Vencido/);
     const select = element();
