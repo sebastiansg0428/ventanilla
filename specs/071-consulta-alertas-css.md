@@ -1,3 +1,10 @@
+---
+id: 071
+title: Alertas de consulta CSS
+status: completed
+repository: ventanilla
+---
+
 # Spec 071 — Alertas de consulta CSS
 
 **Estado:** completed

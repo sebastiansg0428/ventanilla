@@ -1,3 +1,10 @@
+---
+id: 062
+title: Navegación por teclado en pestañas de consulta
+status: completed
+repository: ventanilla
+---
+
 # Navegación por teclado en pestañas de consulta
 
 **Estado:** completed

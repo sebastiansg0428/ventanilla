@@ -1,3 +1,10 @@
+---
+id: 057
+title: Editores laterales unificados
+status: completed
+repository: ventanilla
+---
+
 # Editores laterales unificados
 
 **Estado:** completed

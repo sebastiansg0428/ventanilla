@@ -1,3 +1,10 @@
+---
+id: 086
+title: Estilos compartidos de consulta React
+status: completed
+repository: ventanilla
+---
+
 # Spec 086 — Estilos compartidos de consulta React
 
 **Estado:** completed

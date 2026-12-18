@@ -1,3 +1,10 @@
+---
+id: 046
+title: Modularización segura del CSS: formularios y botones compartidos
+status: completed
+repository: ventanilla
+---
+
 # Modularización segura del CSS: formularios y botones compartidos
 
 **Estado:** completed

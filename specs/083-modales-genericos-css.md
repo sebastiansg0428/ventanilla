@@ -1,3 +1,10 @@
+---
+id: 083
+title: Modales genéricos CSS
+status: completed
+repository: ventanilla
+---
+
 # Spec 083 — Modales genéricos CSS
 
 **Estado:** completed

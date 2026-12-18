@@ -1,3 +1,10 @@
+---
+id: 072
+title: Gestión de usuarios CSS
+status: completed
+repository: ventanilla
+---
+
 # Spec 072 — Gestión de usuarios CSS
 
 **Estado:** completed

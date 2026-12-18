@@ -1,3 +1,10 @@
+---
+id: 053
+title: Selector accesible de archivos PDF
+status: completed
+repository: ventanilla
+---
+
 # Selector accesible de archivos PDF
 
 **Estado:** completed
@@ -52,3 +59,14 @@ contenido real de los documentos.
 - Se confirmaron contador, lista, botones `Quitar`, selección por explorador,
   teclado y arrastre, errores y reintentos, ausencia de llamadas `POST`
   inválidas, foco visible, responsive y ausencia de desbordamiento horizontal.
+
+## Evidencia de cierre
+
+- `tests/react/Radicacion.test.jsx` verifica el control visible, el input real,
+  selección por teclado y arrastre, rechazo completo de seis archivos,
+  recuperación con cinco PDF, contador y acciones `Quitar`.
+- La revisión visual y de accesibilidad confirmó `aria-describedby`,
+  `aria-invalid`, `role="status"`, foco visible, mensajes de corrección y
+  comportamiento responsive para Administrador y Ventanilla.
+- No se agregan endpoints, campos, payloads, permisos, migraciones ni cambios
+  de base de datos.

@@ -1,3 +1,10 @@
+---
+id: 061
+title: Alertas compartidas CSS
+status: completed
+repository: ventanilla
+---
+
 # Alertas compartidas CSS
 
 **Estado:** completed

@@ -1,3 +1,10 @@
+---
+id: 050
+title: Modularización CSS: pantalla de radicación
+status: completed
+repository: ventanilla
+---
+
 # Modularización CSS: pantalla de radicación
 
 **Estado:** completed

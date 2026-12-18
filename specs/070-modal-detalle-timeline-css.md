@@ -1,3 +1,10 @@
+---
+id: 070
+title: Modal de detalle y timeline CSS
+status: completed
+repository: ventanilla
+---
+
 # Spec 070 — Modal de detalle y timeline CSS
 
 **Estado:** completed

@@ -1,3 +1,10 @@
+---
+id: 081
+title: Consulta legacy general CSS
+status: completed
+repository: ventanilla
+---
+
 # Spec 081 — Consulta legacy general CSS
 
 **Estado:** completed

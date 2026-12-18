@@ -1,3 +1,10 @@
+---
+id: 040
+title: Mejora del shell institucional del frontend
+status: completed
+repository: ventanilla
+---
+
 # Mejora del shell institucional del frontend
 
 **Estado:** completed

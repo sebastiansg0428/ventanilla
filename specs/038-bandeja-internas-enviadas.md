@@ -1,3 +1,10 @@
+---
+id: 038
+title: Bandeja de radicados internos enviados
+status: completed
+repository: ventanilla
+---
+
 # Bandeja de radicados internos enviados
 
 **Estado:** completed

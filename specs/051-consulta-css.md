@@ -1,3 +1,10 @@
+---
+id: 051
+title: Modularización CSS: bandejas de consulta
+status: completed
+repository: ventanilla
+---
+
 # Modularización CSS: bandejas de consulta
 
 **Estado:** completed

@@ -1,3 +1,10 @@
+---
+id: 085
+title: Tablas adaptables responsive CSS
+status: completed
+repository: ventanilla
+---
+
 # Spec 085 — Tablas adaptables responsive CSS
 
 **Estado:** completed

@@ -1,3 +1,10 @@
+---
+id: 052
+title: Límite de archivos PDF en la radicación
+status: completed
+repository: ventanilla
+---
+
 # Límite de archivos PDF en la radicación
 
 **Estado:** completed
@@ -53,3 +60,14 @@ El error de archivos permanece asociado al selector mediante `aria-invalid` y
 - Se confirmaron contador, lista, botones `Quitar`, selección por explorador,
   teclado y arrastre, ausencia de llamadas `POST` inválidas, revisión
   responsive y ausencia de desbordamiento horizontal.
+
+## Evidencia de cierre
+
+- `tests/react/Radicacion.test.jsx` verifica selección válida, rechazo completo
+  de seis archivos, arrastre, contador, retiro individual, límites de tamaño,
+  errores del backend y ausencia de comprobante ante PDF cifrado.
+- La revisión visual y de accesibilidad confirmó roles Administrador y
+  Ventanilla, foco, teclado, reintento, mensajes asociados al selector y
+  ausencia de desbordamiento.
+- Se conserva el backend como autoridad final y no se modifican rutas,
+  payloads, permisos ni base de datos.

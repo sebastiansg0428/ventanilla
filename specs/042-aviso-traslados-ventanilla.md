@@ -1,3 +1,10 @@
+---
+id: 042
+title: Aviso de solicitudes de traslado en Ventanilla
+status: completed
+repository: ventanilla
+---
+
 # Aviso de solicitudes de traslado en Ventanilla
 
 **Estado:** completed

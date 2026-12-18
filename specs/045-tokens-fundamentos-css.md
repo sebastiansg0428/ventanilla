@@ -1,3 +1,10 @@
+---
+id: 045
+title: Modularización segura del CSS de Ventanilla: tokens y fundamentos
+status: completed
+repository: ventanilla
+---
+
 # Modularización segura del CSS de Ventanilla: tokens y fundamentos
 
 **Estado:** completed

@@ -1,3 +1,10 @@
+---
+id: 084
+title: Sincronización de estados y carga de traslados
+status: completed
+repository: ventanilla
+---
+
 # Spec 084 — Sincronización de estados y carga de traslados
 
 **Estado:** completed

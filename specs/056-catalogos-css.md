@@ -1,3 +1,10 @@
+---
+id: 056
+title: Modularización inicial de estilos de catálogos
+status: completed
+repository: ventanilla
+---
+
 # Modularización inicial de estilos de catálogos
 
 **Estado:** completed

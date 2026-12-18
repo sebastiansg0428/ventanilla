@@ -1,3 +1,10 @@
+---
+id: 041
+title: Mejora de la bandeja de consulta para Ventanilla
+status: completed
+repository: ventanilla
+---
+
 # Mejora de la bandeja de consulta para Ventanilla
 
 **Estado:** completed

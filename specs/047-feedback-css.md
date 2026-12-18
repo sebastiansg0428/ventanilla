@@ -1,3 +1,10 @@
+---
+id: 047
+title: Modularización segura del CSS: feedback y mensajes compartidos
+status: completed
+repository: ventanilla
+---
+
 # Modularización segura del CSS: feedback y mensajes compartidos
 
 **Estado:** completed

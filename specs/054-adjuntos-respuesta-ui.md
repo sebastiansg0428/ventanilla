@@ -1,3 +1,10 @@
+---
+id: 054
+title: Mejora visual de adjuntos en respuestas internas
+status: completed
+repository: ventanilla
+---
+
 # Mejora visual de adjuntos en respuestas internas
 
 **Estado:** completed
@@ -65,3 +72,15 @@ Se conservan `aria-invalid`, `aria-describedby`, `role="alert"`, estados
 - Se confirmó que `Enviando respuesta…` desaparece después del error.
 - Se confirmó que la respuesta vuelve a estar habilitada para reintentar.
 - Se conservaron las reglas, mensajes, contratos, permisos y payloads existentes.
+
+## Evidencia de cierre
+
+- `tests/react/ConsultaRadicados.test.jsx` verifica cinco PDF, rechazo de siete
+  conservando adjuntos válidos, límites de tamaño, PDF cifrado, conservación
+  del contenido, reintento y ausencia de llamadas duplicadas.
+- `tests/react/SeguimientoEntrega.test.jsx` verifica selección, arrastre,
+  contador, retiro individual, prevalidación y rechazo de PDF cifrado.
+- La revisión visual confirmó escritorio, móvil, teclado, foco, cancelación del
+  selector nativo, mensajes de error y ausencia de desbordamiento.
+- Se conservan endpoints, payloads, permisos, estados y validación final del
+  backend.

@@ -1,3 +1,10 @@
+---
+id: 058
+title: Modularización CSS de traslados
+status: completed
+repository: ventanilla
+---
+
 # Modularización CSS de traslados
 
 **Estado:** completed

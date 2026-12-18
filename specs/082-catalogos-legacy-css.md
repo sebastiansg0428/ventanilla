@@ -1,3 +1,10 @@
+---
+id: 082
+title: Estilos legacy de catálogos
+status: completed
+repository: ventanilla
+---
+
 # Spec 082 — Estilos legacy de catálogos
 
 **Estado:** completed

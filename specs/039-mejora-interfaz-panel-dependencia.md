@@ -1,3 +1,10 @@
+---
+id: 039
+title: Mejora de interfaz del panel de dependencia
+status: completed
+repository: ventanilla
+---
+
 # Mejora de interfaz del panel de dependencia
 
 **Estado:** completed

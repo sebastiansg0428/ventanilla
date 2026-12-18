@@ -1,3 +1,10 @@
+---
+id: 055
+title: Modularización CSS de respuestas internas
+status: completed
+repository: ventanilla
+---
+
 # Modularización CSS de respuestas internas
 
 **Estado:** completed

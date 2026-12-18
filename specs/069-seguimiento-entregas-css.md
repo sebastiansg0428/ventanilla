@@ -1,3 +1,10 @@
+---
+id: 069
+title: Seguimiento de entregas CSS
+status: completed
+repository: ventanilla
+---
+
 # Spec 069 — Seguimiento de entregas CSS
 
 **Estado:** completed

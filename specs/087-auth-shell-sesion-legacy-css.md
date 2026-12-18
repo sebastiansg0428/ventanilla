@@ -1,3 +1,10 @@
+---
+id: 087
+title: Auth shell y sesión legacy CSS
+status: completed
+repository: ventanilla
+---
+
 # Spec 087 — Auth shell y sesión legacy CSS
 
 **Estado:** completed

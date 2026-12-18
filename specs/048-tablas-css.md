@@ -1,3 +1,10 @@
+---
+id: 048
+title: Modularización segura del CSS: tablas compartidas
+status: completed
+repository: ventanilla
+---
+
 # Modularización segura del CSS: tablas compartidas
 
 **Estado:** completed

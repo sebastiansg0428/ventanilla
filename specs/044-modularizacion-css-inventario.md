@@ -1,3 +1,10 @@
+---
+id: 044
+title: Modularización segura del CSS de Ventanilla: inventario y estructura
+status: completed
+repository: ventanilla
+---
+
 # Modularización segura del CSS de Ventanilla: inventario y estructura
 
 **Estado:** completed
