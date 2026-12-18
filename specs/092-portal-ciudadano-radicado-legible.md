@@ -1,7 +1,7 @@
 ---
 id: FE-092
 title: Lectura clara del número de radicado en el portal ciudadano
-status: implementing
+status: completed
 risk: low
 repositories:
   - ventanilla
@@ -41,5 +41,12 @@ especialmente los números de la fecha y los cuatro dígitos finales.
 
 - Prueba React: verificar que la ayuda esté asociada al campo y que la
   normalización del radicado se conserve.
-- Verificación manual pendiente: revisar la lectura del campo en escritorio y
-  móvil.
+## Evidencia de cierre — 2026-12-17
+
+- `PortalCiudadano.test.jsx` quedó incluido en la suite React completa:
+  443 pruebas aprobadas.
+- Playwright aprobó 80 casos en 320, 375 y 440 px y escritorio, incluyendo el
+  formato `RAD-YYYYMMDD-NNNN`, la ayuda asociada y la ausencia de overflow.
+- La revisión visual confirmó fuente monoespaciada, separación legible, foco
+  visible y comportamiento responsive; el valor normalizado y el payload no
+  cambiaron.

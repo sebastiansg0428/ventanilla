@@ -1,6 +1,6 @@
 # Modularización CSS de respuestas internas
 
-**Estado:** implementing
+**Estado:** completed
 
 ## Objetivo
 
@@ -38,8 +38,8 @@ actuales.
 - Los estados de carga, error y vacío continúan siendo legibles y responsive.
 - Las pruebas relacionadas, el build, la suite legacy y `git diff --check`
   pasan.
-- La spec permanece en `implementing` hasta completar la revisión visual
-  humana.
+- La revisión visual descrita a continuación forma parte de la evidencia de
+  cierre de esta spec.
 
 ## Revisión visual aprobada
 
@@ -47,3 +47,17 @@ Se validaron manualmente respuestas recibidas y radicados enviados, tarjetas,
 filtros, subpestañas, paginación, estados vacío/carga/error, apertura de PDF,
 acciones, foco visible, navegación por teclado y adaptación móvil sin
 desbordamiento horizontal.
+
+## Evidencia de cierre — 2026-12-17
+
+- `RespuestasInternas.test.jsx` y `ConsultaRadicados.test.jsx`, junto con las
+  pruebas relacionadas de autenticación y radicación, aprobaron 240 pruebas
+  React.
+- `npm run test:legacy`: 39 pruebas aprobadas.
+- `npm run build` y `npm run lint:css`: aprobados.
+- Las pruebas visuales aprobaron login y la insignia de respuestas internas
+  pendientes en 320, 375, 440 px y escritorio; se verificaron foco,
+  navegación, estados y ausencia de overflow.
+- Las reglas exclusivas de `.internas-bandeja` permanecen en
+  `pages/respuestas-internas.css`; la regla contextual de
+  `.consulta-dependencia` permanece en `pages/consulta.css`.

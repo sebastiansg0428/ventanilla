@@ -1,7 +1,7 @@
 ---
 id: FE-093
 title: Enmascaramiento seguro del PIN en el portal ciudadano
-status: implementing
+status: completed
 risk: low
 repositories:
   - ventanilla
@@ -47,3 +47,14 @@ sin duplicar controles en la interfaz.
 
 Revertir el componente, los estilos, la prueba y esta spec; no requiere cambios
 en backend ni migraciones.
+
+## Evidencia de cierre — 2026-12-17
+
+- `PortalCiudadano.test.jsx` y la suite React completa aprobaron 443 pruebas.
+- Playwright aprobó 80 casos en 320, 375 y 440 px y escritorio, verificando
+  `type="password"`, teclado numérico, ocho dígitos, foco visible y ausencia de
+  botón duplicado.
+- Build y lint CSS fueron aprobados; la limpieza visual confirmó que no
+  quedaron procesos ni sockets propios.
+- La revisión visual confirmó que el PIN no se persiste ni se imprime fuera del
+  flujo existente y que el payload HTTP se conserva.

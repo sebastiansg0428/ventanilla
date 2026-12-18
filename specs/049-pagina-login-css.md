@@ -1,6 +1,6 @@
 # Modularización CSS: pantalla de inicio de sesión
 
-**Estado:** implementing
+**Estado:** completed
 
 ## Objetivo
 
@@ -31,4 +31,14 @@ especificidad ni de apariencia.
   vista móvil y ausencia de regresiones en registro, catálogos y formularios
   compartidos.
 
-La spec permanecerá en `implementing` hasta completar la revisión visual humana.
+## Evidencia de cierre — 2026-12-17
+
+- `PaginasAutenticacion.test.jsx` y `Radicacion.test.jsx` quedaron incluidos
+  junto con las pruebas de respuestas y consulta: 240 pruebas React aprobadas.
+- `npm run test:legacy`: 39 pruebas aprobadas.
+- `npm run build` y `npm run lint:css`: aprobados.
+- `npm run test:visual -- --grep "login|respuestas internas"` aprobó la pantalla
+  de inicio de sesión en 320, 375, 440 px y escritorio, verificando foco,
+  carga, formulario y ausencia de overflow.
+- La extracción conserva los selectores, el orden de imports, el HTML, la
+  lógica de autenticación y los estilos compartidos.

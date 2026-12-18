@@ -1,7 +1,7 @@
 ---
 id: FEAT-030
 title: Rediseño de la interfaz de catálogos
-status: implementing
+status: completed
 risk: medium
 repositories:
   - backend
@@ -194,12 +194,17 @@ No hay migración ni despliegue de backend. El rollback consiste en revertir los
 cambios de `GestionCatalogos.jsx`, `css/style.css` y sus pruebas; los contratos
 y datos permanecen intactos.
 
-# Revisión visual pendiente
+# Evidencia de cierre — 2026-12-17
 
-La implementación automatizada está cubierta por las pruebas React, pero queda
-pendiente la revisión manual del acordeón en 320, 375 y 440 px, escritorio,
-navegación por teclado, foco visible y la comprobación
-`clientWidth`/`scrollWidth`.
+- `tests/react/GestionCatalogos.test.jsx` quedó incluido en la suite React
+  completa: 443 pruebas aprobadas y 0 fallidas.
+- `npm run build` y `npm run lint:css`: aprobados.
+- `npm run test:visual`: 80 casos aprobados en 320, 375 y 440 px y escritorio;
+  confirmó pestañas, conteos, acordeón, cierre con Escape, tablas, foco,
+  navegación por teclado y ausencia de overflow horizontal.
+- La revisión visual del navegador confirmó que los contratos API, estados de
+  carga/error/vacío y acciones de administración permanecen visibles y
+  comprensibles. No se modificaron backend, permisos ni datos.
 
 # Trazabilidad
 

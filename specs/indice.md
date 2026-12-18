@@ -15,9 +15,9 @@ tarea documental independiente.
 
 | ID | Spec | Estado | Observación |
 | --- | --- | --- | --- |
-| FEAT-030 | [Rediseño de la interfaz de catálogos](030-redisenio-catalogos.md) | implementing | |
-| FEAT-031 | [Comprobante PDF para etiqueta DigitalPOS DIG-2406T Pro](031-comprobante-etiqueta-digitalpos.md) | implementing | |
-| FEAT-TRAZABILIDAD-ENTREGA-FINAL | [Trazabilidad clara de la entrega final](035-trazabilidad-entrega-final.md) | implementing | |
+| FEAT-030 | [Rediseño de la interfaz de catálogos](030-redisenio-catalogos.md) | completed | |
+| FEAT-031 | [Comprobante PDF para etiqueta DigitalPOS DIG-2406T Pro](031-comprobante-etiqueta-digitalpos.md) | completed | QR vectorial externo; sin códigos de barras |
+| FEAT-TRAZABILIDAD-ENTREGA-FINAL | [Trazabilidad clara de la entrega final](035-trazabilidad-entrega-final.md) | completed | |
 | 038 | [Bandeja de radicados internos enviados](038-bandeja-internas-enviadas.md) | completed | legacy |
 | 039 | [Mejora de interfaz del panel de dependencia](039-mejora-interfaz-panel-dependencia.md) | completed | legacy |
 | 040 | [Mejora del shell institucional del frontend](040-mejora-shell-institucional.md) | completed | legacy |
@@ -28,13 +28,13 @@ tarea documental independiente.
 | 046 | [Modularización segura del CSS: formularios y botones compartidos](046-componentes-formularios-botones.md) | completed | legacy |
 | 047 | [Modularización segura del CSS: feedback y mensajes compartidos](047-feedback-css.md) | completed | legacy |
 | 048 | [Modularización segura del CSS: tablas compartidas](048-tablas-css.md) | completed | legacy |
-| 049 | [Modularización CSS: pantalla de inicio de sesión](049-pagina-login-css.md) | implementing | legacy |
+| 049 | [Modularización CSS: pantalla de inicio de sesión](049-pagina-login-css.md) | completed | legacy |
 | 050 | [Modularización CSS: pantalla de radicación](050-pagina-radicacion-css.md) | completed | legacy |
 | 051 | [Modularización CSS: bandejas de consulta](051-consulta-css.md) | completed | legacy |
 | 052 | [Límite de archivos PDF en la radicación](052-limite-archivos-radicacion.md) | completed | legacy |
 | 053 | [Selector accesible de archivos PDF](053-selector-pdf-accesible.md) | completed | legacy |
 | 054 | [Mejora visual de adjuntos en respuestas internas](054-adjuntos-respuesta-ui.md) | completed | legacy |
-| 055 | [Modularización CSS de respuestas internas](055-respuestas-internas-css.md) | implementing | legacy |
+| 055 | [Modularización CSS de respuestas internas](055-respuestas-internas-css.md) | completed | legacy |
 | 056 | [Modularización inicial de estilos de catálogos](056-catalogos-css.md) | completed | legacy |
 | 057 | [Editores laterales unificados](057-editores-laterales-unificados.md) | completed | legacy |
 | 058 | [Modularización CSS de traslados](058-traslados-css.md) | completed | legacy |
@@ -68,6 +68,6 @@ tarea documental independiente.
 | 089 | [Estado de traslado aprobado y botón de cierre del comprobante](089-estado-traslado-y-boton-comprobante.md) | completed | |
 | 090 | [Compatibilidad legacy final y verificación visual automatizada](090-compatibilidad-legacy-final-css.md) | completed | |
 | FEAT-GLOBALES-AGRUPADOS | [Globales agrupados y respuesta única](091-globales-agrupados-respuesta-unica.md) | completed | |
-| FE-092 | [Lectura clara del número de radicado en el portal ciudadano](092-portal-ciudadano-radicado-legible.md) | implementing | Relacionada con FEAT-092 |
-| FE-093 | [Visibilidad segura del PIN en el portal ciudadano](093-portal-ciudadano-pin-seguro.md) | implementing | Relacionada con FEAT-092 |
+| FE-092 | [Lectura clara del número de radicado en el portal ciudadano](092-portal-ciudadano-radicado-legible.md) | completed | Relacionada con FEAT-092 |
+| FE-093 | [Visibilidad segura del PIN en el portal ciudadano](093-portal-ciudadano-pin-seguro.md) | completed | Relacionada con FEAT-092 |
 | FE-094 | [Búsqueda por dependencia y paginación compacta de alertas](094-busqueda-dependencias-y-paginacion-alertas.md) | completed | Relacionada con FEAT-CONSULTA |

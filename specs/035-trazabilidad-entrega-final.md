@@ -1,7 +1,7 @@
 ---
 id: FEAT-TRAZABILIDAD-ENTREGA-FINAL
 title: Trazabilidad clara de la entrega final
-status: implementing
+status: completed
 risk: high
 repositories:
   - backend
@@ -73,3 +73,17 @@ radicados:
 
 La spec queda en `completed` después de la implementación, las pruebas React y
 la revisión visual humana.
+
+## Verificación final — 2026-12-17
+
+- React completo: 443 pruebas aprobadas; las pruebas de entrega, consulta,
+  respuestas y trazabilidad no registraron fallos.
+- Backend completo: 330 pruebas aprobadas y 59 pruebas MySQL aisladas aprobadas.
+- Playwright: 80 casos aprobados en 320, 375 y 440 px y escritorio; confirmó
+  historial, entrega, anulación, portal web, descargas, acuses, foco y ausencia
+  de overflow.
+- `npm run test:visual:cleanup` confirmó que no quedaron procesos ni sockets
+  propios.
+- La revisión funcional confirmó que publicación, acceso y descarga no se
+  presentan como entrega final, que el acuse web se distingue de la entrega
+  física y que los eventos técnicos se conservan.
