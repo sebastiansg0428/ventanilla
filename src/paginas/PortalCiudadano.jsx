@@ -300,9 +300,6 @@ export function PortalCiudadano() {
           </li>;
         })}
       </ol>
-      {estado.respuesta_pendiente_publicacion && <p className="portal-ciudadano-sesion" role="status">
-        La respuesta aún no está publicada oficialmente en el portal. Podrás consultarla aquí cuando Ventanilla o Administración la publique.
-      </p>}
       {estado.requiere_respuesta === false && <p className="portal-ciudadano-sesion" role="status">
         Este radicado es informativo. Aquí puedes consultar su seguimiento; no tiene respuesta institucional ni acuse digital.
       </p>}

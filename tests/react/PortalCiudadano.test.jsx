@@ -323,6 +323,20 @@ describe("PortalCiudadano", () => {
     expect(clicEnlaceDescarga).toHaveBeenCalledTimes(1);
   });
 
+  it("no anuncia una respuesta sin publicar", async () => {
+    solicitarApi.mockResolvedValueOnce(json({
+      success: true, token: "token", expira_en: "2026-12-22T20:00:00.000Z",
+      estado: { ...estadoRespondido, estado: "Recibido", respuesta_disponible: false, documentos: [], respuesta_pendiente_publicacion: true },
+    }));
+    render(<PortalCiudadano />);
+    fireEvent.change(screen.getByLabelText("PIN de consulta"), { target: { value: "12345678" } });
+    fireEvent.click(screen.getByRole("button", { name: "Consultar estado" }));
+
+    await screen.findByText("Recibido");
+    expect(screen.queryByText(/no está publicada/)).toBeNull();
+    expect(screen.queryByText("Respuesta disponible")).toBeNull();
+  });
+
   it("descarga directamente si el radicado ya está entregado", async () => {
     solicitarApi
       .mockResolvedValueOnce(json({ success: true, token: "token", expira_en: "2026-12-03T20:00:00.000Z", estado: estadoEntregado() }))
