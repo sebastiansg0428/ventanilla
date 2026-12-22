@@ -1837,6 +1837,26 @@ describe("consulta de radicados React", () => {
     expect(document.querySelector("#modal-detalle .timeline-aclaracion")).toBeNull();
   });
 
+  it("SEC-112: nombra y describe la corrección de dependencia responsable", async () => {
+    const base = solicitarApi.getMockImplementation();
+    solicitarApi.mockImplementation((ruta, opciones) => {
+      if (ruta.includes("/historial?"))
+        return Promise.resolve(respuestaJson({
+          historial: [{ id: 1, event_type: "dependencia_responsable_corregida",
+            actor_name: "Ventanilla fixture", dependencia_nombre: "Hacienda ficticia",
+            ocurrido_en_utc: "2026-12-21 13:00:00.000000" }],
+          has_more: false,
+        }));
+      if (ruta.endsWith("/documentos")) return Promise.resolve(respuestaJson({ documentos: [] }));
+      return base(ruta, opciones);
+    });
+    const lista = await abrirHistorial();
+    expect(within(lista).getByRole("heading", { level: 4 }).textContent)
+      .toBe("Dependencia responsable corregida");
+    expect(lista.textContent)
+      .toContain("Se corrigió la dependencia responsable del global antes de su respuesta.");
+  });
+
   it("conserva eventos históricos y desconocidos sin inventar actor, dependencia ni zona horaria", async () => {
     const base = solicitarApi.getMockImplementation();
     solicitarApi.mockImplementation((ruta, opciones) => {

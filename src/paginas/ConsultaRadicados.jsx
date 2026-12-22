@@ -149,6 +149,7 @@ const ETIQUETAS_EVENTO = {
   entrega_anulada: "Entrega final anulada",
   entrega_estado_restaurado: "Entrega final anulada",
   respuesta_interna_abierta: "Respuesta interna entregada",
+  dependencia_responsable_corregida: "Dependencia responsable corregida",
 };
 const DESCRIPCIONES_EVENTO = {
   radicado_creado: "Se registró el ingreso del documento al sistema.",
@@ -178,6 +179,8 @@ const DESCRIPCIONES_EVENTO = {
     "El estado del radicado volvió a Respondido porque la entrega final fue anulada.",
   respuesta_interna_abierta:
     "La dependencia de origen abrió la respuesta interna y confirmó su entrega.",
+  dependencia_responsable_corregida:
+    "Se corrigió la dependencia responsable del global antes de su respuesta.",
 };
 function presentarFechaEvento(evento) {
   if (evento.ocurrido_en_utc) {
