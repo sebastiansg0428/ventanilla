@@ -352,7 +352,7 @@ export async function mockApi(page, {
         radicados,
         total: radicados.length,
         paginas: radicados.length ? 1 : 0,
-        resumen: { total: radicados.length, hoy: radicados.length, criticos: 0 },
+        resumen: { total: radicados.length, hoy: radicados.length, criticos: 0, por_vencer: 0, vencidos: 0 },
       });
     }
     return jsonResponse(route, { success: true });

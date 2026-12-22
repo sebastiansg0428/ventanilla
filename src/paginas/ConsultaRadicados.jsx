@@ -558,7 +558,6 @@ function VistaConsultaRadicados({ usuario }) {
   const [alcanceAplicado, setAlcanceAplicado] = useState("todos");
   const [busquedaPendiente, setBusquedaPendiente] = useState(false);
   const [reinicioBusqueda, setReinicioBusqueda] = useState(0);
-  const [soloCriticos, setSoloCriticos] = useState(false);
   const [soloHoy, setSoloHoy] = useState(false);
   const [filtroComunicacion, setFiltroComunicacion] = useState("");
   const [busquedaConsulta, setBusquedaConsulta] = useState("");
@@ -571,7 +570,8 @@ function VistaConsultaRadicados({ usuario }) {
   const [resumenConsulta, setResumenConsulta] = useState({
     total: 0,
     hoy: 0,
-    criticos: 0,
+    por_vencer: 0,
+    vencidos: 0,
   });
   const [cargando, setCargando] = useState(true);
   const [mensajeError, setMensajeError] = useState("");
@@ -827,7 +827,6 @@ function VistaConsultaRadicados({ usuario }) {
   const claveFechaHoy = obtenerFechaBogota(new Date());
   const parametrosConsulta = new URLSearchParams({
     busqueda: busquedaConsulta,
-    criticos: soloCriticos ? "1" : "0",
     hoy: soloHoy ? "1" : "0",
     tipo_comunicacion: filtroComunicacion,
     presentacion: esDependencia ? "detallada" : "agrupada",
@@ -863,7 +862,7 @@ function VistaConsultaRadicados({ usuario }) {
           !Number.isInteger(resultadoRadicados.total) ||
           !Number.isInteger(resultadoRadicados.paginas) ||
           !resultadoRadicados.resumen ||
-          !["total", "hoy", "criticos"].every((campo) =>
+          !["total", "hoy", "por_vencer", "vencidos"].every((campo) =>
             Number.isInteger(resultadoRadicados.resumen[campo]),
           )
         )
@@ -1799,7 +1798,6 @@ function VistaConsultaRadicados({ usuario }) {
   }
 
   const radicadosHoy = resumenConsulta.hoy;
-  const radicadosCriticos = resumenConsulta.criticos;
   function limpiarBusqueda() {
     setDependenciaBusquedaId("");
     setBusquedaConsulta("");
@@ -1807,7 +1805,6 @@ function VistaConsultaRadicados({ usuario }) {
     setReinicioBusqueda((valor) => valor + 1);
   }
   const hayFiltrosActivos =
-    soloCriticos ||
     soloHoy ||
     filtroComunicacion ||
     busquedaConsulta.trim() ||
@@ -1840,17 +1837,10 @@ function VistaConsultaRadicados({ usuario }) {
           onRemove: () => setSoloHoy(false),
         }
       : null,
-    soloCriticos
-      ? {
-          key: "criticos",
-          label: "Críticos: alerta y vencido",
-          onRemove: () => setSoloCriticos(false),
-        }
-      : null,
     filtroComunicacion
       ? {
           key: "tipo",
-          label: `Tipo: ${filtroComunicacion === "sin-tipo" ? "No especificado" : filtroComunicacion === "interna" ? "Interna" : "Externa"}`,
+          label: `Tipo: ${filtroComunicacion === "interna" ? "Interna" : "Externa"}`,
           onRemove: () => setFiltroComunicacion(""),
         }
       : null,
@@ -1873,7 +1863,6 @@ function VistaConsultaRadicados({ usuario }) {
   function limpiarFiltros() {
     limpiarBusqueda();
     setAlcanceBusqueda("todos");
-    setSoloCriticos(false);
     setSoloHoy(false);
     setFiltroComunicacion("");
     setIndicadorConsulta("total");
@@ -2086,16 +2075,25 @@ function VistaConsultaRadicados({ usuario }) {
                 <strong>{resumenConsulta.total}</strong>
                 <small>Mostrar todos los registros</small>
               </button>
-              <button
-                className={`dashboard-card dashboard-card--criticos ${soloCriticos ? "filtro-activo" : ""}`}
-                type="button"
-                aria-pressed={soloCriticos}
-                onClick={() => setSoloCriticos((valor) => !valor)}
-              >
-                <span>Críticos</span>
-                <strong>{radicadosCriticos}</strong>
-                <small>Filtrar alerta y vencido</small>
-              </button>
+              {[
+                ["por_vencer", "por-vencer", "Vencen hoy o en los próximos 3 días"],
+                ["vencidos", "vencidos", "Superaron su fecha límite"],
+              ].map(([indicador, clase, ayuda]) => {
+                const activa = indicadorConsulta === indicador;
+                return (
+                  <button
+                    key={indicador}
+                    className={`dashboard-card dashboard-card--${clase} ${activa ? "filtro-activo" : ""}`}
+                    type="button"
+                    aria-pressed={activa}
+                    onClick={() => setIndicadorConsulta(activa ? "total" : indicador)}
+                  >
+                    <span>{ETIQUETAS_INDICADOR[indicador]}</span>
+                    <strong>{resumenConsulta[indicador]}</strong>
+                    <small>{ayuda}</small>
+                  </button>
+                );
+              })}
               <button
                 className={`dashboard-card dashboard-card--hoy ${soloHoy ? "filtro-activo" : ""}`}
                 type="button"
@@ -2121,7 +2119,6 @@ function VistaConsultaRadicados({ usuario }) {
                     <option value="">Todos</option>
                     <option value="interna">Interna</option>
                     <option value="externa">Externa</option>
-                    <option value="sin-tipo">No especificado</option>
                   </select>
                 </label>
               )}
@@ -2217,7 +2214,6 @@ function VistaConsultaRadicados({ usuario }) {
                   <option value="">Todos</option>
                   <option value="interna">Interna</option>
                   <option value="externa">Externa</option>
-                  <option value="sin-tipo">No especificado</option>
                 </select>
               </label>
             )}

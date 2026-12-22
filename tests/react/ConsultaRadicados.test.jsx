@@ -67,7 +67,7 @@ function paginaRadicados(radicados, ruta) {
   const parametros = new URLSearchParams(ruta.split("?")[1]);
   const normalizar = valor => String(valor || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const hoy = obtenerFechaBogota(new Date());
-  const critico = r => ["alerta", "vencido"].includes(r.semaforo?.nivel);
+  const NIVEL_INDICADOR = { por_vencer: "alerta", vencidos: "vencido" };
   const alcance = parametros.get("alcance_dependencia") || "todos";
   const camposDependencia = parametros.get("presentacion") === "detallada"
     ? []
@@ -91,14 +91,15 @@ function paginaRadicados(radicados, ruta) {
     ]
       .some(campo => normalizar(r[campo]).includes(normalizar(parametros.get("busqueda"))))) &&
     (parametros.get("hoy") !== "1" || obtenerDiaRadicacion(r) === hoy) &&
-    (parametros.get("criticos") !== "1" || critico(r)) &&
+    (!NIVEL_INDICADOR[parametros.get("indicador")] || r.semaforo?.nivel === NIVEL_INDICADOR[parametros.get("indicador")]) &&
     (!parametros.get("tipo_comunicacion") || clase(r) === parametros.get("tipo_comunicacion")));
   const pagina = Number(parametros.get("pagina"));
   const limite = Number(parametros.get("limite"));
   return respuestaJson({ success: true, total: filtrados.length, pagina, limite,
     paginas: Math.ceil(filtrados.length / limite),
     resumen: { total: radicados.length, hoy: radicados.filter(r => obtenerDiaRadicacion(r) === hoy).length,
-      criticos: radicados.filter(critico).length },
+      por_vencer: radicados.filter(r => r.semaforo?.nivel === "alerta").length,
+      vencidos: radicados.filter(r => r.semaforo?.nivel === "vencido").length },
     alcance_dependencia: alcance,
     radicados: filtrados.slice((pagina - 1) * limite, pagina * limite) });
 }
@@ -239,6 +240,41 @@ describe("consulta de radicados React", () => {
       ),
     ).toBe(true);
   });
+
+  it("FEAT-114: marca la tarjeta Vencidos al llegar desde el dashboard", async () => {
+    window.history.replaceState({}, "", "/consultar.html?indicador=vencidos");
+    await act(async () => { render(<PaginaConsultaRadicados />); });
+    const resumen = within(screen.getByLabelText("Resumen y filtros"));
+    expect(resumen.getByRole("button", { name: /Vencidos/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(resumen.getByRole("button", { name: /Por vencer/ }).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it.each(["administrador", "ventanilla", "funcionario"])(
+    "FEAT-114: separa Por vencer y Vencidos y retira No especificado para %s", async (rol) => {
+      confirmarSesion.mockResolvedValue({ ...usuario, rol, dependencia_id: rol === "funcionario" ? 3 : null });
+      const user = userEvent.setup({ delay: null });
+      await abrirConsulta();
+      const resumen = within(screen.getByLabelText("Resumen y filtros"));
+      const tarjeta = nombre => resumen.getByRole("button", { name: nombre });
+      const numero = nombre => tarjeta(nombre).querySelector("strong").textContent;
+      const activa = nombre => tarjeta(nombre).getAttribute("aria-pressed");
+      expect(resumen.queryByRole("button", { name: /Críticos/ })).toBeNull();
+      expect([/Total/, /Por vencer/, /Vencidos/].map(numero)).toEqual(["3", "1", "1"]);
+      expect([...screen.getByLabelText("Tipo de comunicación").options].map(o => o.textContent))
+        .toEqual(["Todos", "Interna", "Externa"]);
+
+      await user.click(tarjeta(/Por vencer/));
+      await screen.findByText("Mostrando 1 de 1. Hay filtros activos.");
+      expect(screen.getByText("RAD-001", { selector: "button" })).toBeTruthy();
+      await user.click(tarjeta(/Vencidos/));
+      await screen.findByText("RAD-003", { selector: "button" });
+      expect(screen.queryByText("RAD-001", { selector: "button" })).toBeNull();
+      expect([activa(/Por vencer/), activa(/Vencidos/)]).toEqual(["false", "true"]);
+      expect([/Total/, /Por vencer/, /Vencidos/].map(numero)).toEqual(["3", "1", "1"]);
+      await user.click(tarjeta(/Vencidos/));
+      await screen.findByText("Mostrando 3 de 3. Sin filtros activos.");
+      expect(activa(/Vencidos/)).toBe("false");
+    });
 
   it("enfoca los resultados cuando llega desde un enlace del dashboard", async () => {
     window.history.replaceState(
@@ -2543,7 +2579,7 @@ describe("consulta de radicados React", () => {
     await abrirConsulta();
     const resumen = within(screen.getByLabelText("Resumen y filtros"));
     const registradosHoy = resumen.getByRole("button", { name: /Registrados hoy/ });
-    const criticos = resumen.getByRole("button", { name: /Críticos/ });
+    const porVencer = resumen.getByRole("button", { name: /Por vencer/ });
     const total = resumen.getByRole("button", { name: /Total/ });
 
     await user.click(registradosHoy);
@@ -2566,7 +2602,7 @@ describe("consulta de radicados React", () => {
       screen.getByLabelText("Tipo de comunicación"),
       "externa",
     );
-    await user.click(criticos);
+    await user.click(porVencer);
     await waitFor(() => expect(screen.getByText("Mostrando 1 de 1. Hay filtros activos.")).toBeTruthy());
 
     expect(screen.getByText("RAD-001", { selector: "button" })).toBeTruthy();
@@ -2576,7 +2612,7 @@ describe("consulta de radicados React", () => {
       screen.getByText("Mostrando 1 de 1. Hay filtros activos."),
     ).toBeTruthy();
     expect(
-      screen.getByLabelText("Quitar filtro Críticos: alerta y vencido"),
+      screen.getByLabelText("Quitar filtro Indicador: Por vencer"),
     ).toBeTruthy();
     expect(screen.getByLabelText("Quitar filtro Tipo: Externa")).toBeTruthy();
     expect(screen.getByLabelText("Quitar filtro Búsqueda: garcia")).toBeTruthy();
@@ -2840,11 +2876,11 @@ describe("consulta de radicados React", () => {
     const pendiente = diferida();
     const base = solicitarApi.getMockImplementation();
     solicitarApi.mockImplementation((ruta, opciones) =>
-      ruta.startsWith("/api/radicados?") && ruta.includes("criticos=1")
+      ruta.startsWith("/api/radicados?") && ruta.includes("indicador=vencidos")
         ? pendiente.promise : base(ruta, opciones));
     await abrirConsulta();
     const resumen = within(screen.getByLabelText("Resumen y filtros"));
-    fireEvent.click(resumen.getByRole("button", { name: /Críticos/ }));
+    fireEvent.click(resumen.getByRole("button", { name: /Vencidos/ }));
     await act(async () => fireEvent.click(resumen.getByRole("button", { name: /Total/ })));
     await act(async () => pendiente.resolve(respuestaJson({ success: false, message: "Resultado obsoleto" })));
     expect(screen.getByText("RAD-002", { selector: "button" })).toBeTruthy();

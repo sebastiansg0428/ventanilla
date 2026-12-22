@@ -114,7 +114,7 @@
   color: #1e293b;
 }
 .consulta-dependencia .dashboard-cards {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
   gap: 0.75rem;
 }
 .consulta-dependencia .dashboard-card {
@@ -297,8 +297,11 @@
 .consulta-dependencia .dashboard-card small {
   line-height: 1.35;
 }
-.consulta-dependencia .dashboard-card--criticos {
+.consulta-dependencia .dashboard-card--por-vencer {
   border-left-color: #f59e0b;
+}
+.consulta-dependencia .dashboard-card--vencidos {
+  border-left-color: #dc2626;
 }
 .consulta-dependencia .dashboard-card--hoy {
   border-left-color: #0ea5e9;
@@ -620,8 +623,11 @@
 .consulta-ventanilla .dashboard-card small {
   line-height: 1.35;
 }
-.consulta-ventanilla .dashboard-card--criticos {
+.consulta-ventanilla .dashboard-card--por-vencer {
   border-left-color: #f59e0b;
+}
+.consulta-ventanilla .dashboard-card--vencidos {
+  border-left-color: #dc2626;
 }
 .consulta-ventanilla .dashboard-card--hoy {
   border-left-color: #0ea5e9;
