@@ -680,6 +680,12 @@ y reinicia el formulario aunque falle la generacion o el inicio de descarga del
 PDF. El error del comprobante se muestra por separado y permite usar
 **Reintentar comprobante** sin enviar otra solicitud de radicacion.
 
+El numero confirmado se destaca en **Ultimo radicado guardado**, junto a la
+caratula, con la accion **Descargar comprobante otra vez**. Esa accion tampoco
+repite la radicacion y el PIN del portal no se muestra en pantalla. El aviso se
+oculta mientras el siguiente envio esta en curso o sin confirmar. Al guardar se
+limpian todos los campos, incluida la dependencia de destino.
+
 El reintento usa los datos del ultimo comprobante guardados en memoria, no los
 campos que se esten diligenciando para otro documento. Esos datos se pierden al
 recargar o salir de la pagina; el comprobante tambien se puede obtener desde

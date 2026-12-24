@@ -78,58 +78,12 @@
   color: #fff;
 }
 
-.page-register main {
-  max-width: 56rem;
-  margin: 0 auto;
-  padding: 2rem 1rem;
-}
-
-.page-register main > section {
-  overflow: hidden;
-  border: 1px solid #e2e8f0;
-  border-radius: 1rem;
-  background: #fff;
-  box-shadow: 0 12px 30px rgb(15 23 42 / 9%);
-}
-
-.page-register main > section > div:first-child {
-  padding: 1.25rem 1.5rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  border-bottom: 1px solid #e2e8f0;
-  background: #f8fafc;
-}
-
-.page-register main > section > div:first-child h2 {
-  color: #1e293b;
-  font-size: 1.125rem;
-}
-
-.page-register main > section > div:first-child p {
-  margin-top: 0.25rem;
-  color: #64748b;
-  font-size: 0.75rem;
-}
-
-.page-register main > section > div:first-child > span {
-  flex-shrink: 0;
-  padding: 0.25rem 0.625rem;
-  border-radius: 0.375rem;
-  background: #d1fae5;
-  color: #065f46;
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
 .page-register footer {
   margin-top: 2.5rem;
 }
 
 @media (max-width: 640px) {
-  .page-register > header:not(.app-header) > div,
-  .page-register main > section > div:first-child {
+  .page-register > header:not(.app-header) > div {
     align-items: flex-start;
     flex-direction: column;
   }

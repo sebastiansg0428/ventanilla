@@ -71,6 +71,26 @@
   }
 }
 
+/* Ventanas medianas: el menú conserva una sola fila con «Cerrar sesión». */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .app-nav-links {
+    flex-wrap: nowrap;
+    gap: 0.25rem;
+  }
+
+  .app-nav-links a,
+  .app-nav-links button {
+    padding-inline: 0.5rem;
+    font-size: 0.875rem;
+    /* Los enlaces pueden ocupar dos líneas, pero sin cortar palabras. */
+    overflow-wrap: normal;
+  }
+
+  .app-nav-links > button {
+    flex-shrink: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .skip-link,
   .app-nav-links a,

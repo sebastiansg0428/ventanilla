@@ -15,6 +15,7 @@ import {
 import { solicitarApi } from "../servicios/api";
 import { crearPdfComprobante } from "../servicios/comprobante";
 import { crearClaveIdempotencia } from "../servicios/idempotencia";
+import { formatearNombrePersona } from "../servicios/nombres";
 
 export function PaginaRadicacion() {
   return (
@@ -35,6 +36,7 @@ function FormularioRadicacion({ usuario }) {
   const [tipoTramiteIdSeleccionado, setTipoTramiteIdSeleccionado] =
     useState("");
   const [dependencias, setDependencias] = useState([]);
+  const [tipoRecepcion, setTipoRecepcion] = useState("");
   const [tipoComunicacion, setTipoComunicacion] = useState("");
   const [dependenciaDestino, setDependenciaDestino] = useState("");
   const [dependenciaResponsable, setDependenciaResponsable] = useState("");
@@ -84,7 +86,15 @@ function FormularioRadicacion({ usuario }) {
   const [generandoComprobante, setGenerandoComprobante] = useState(false);
   const comprobanteEnProceso = useRef(false);
   const [longitudAsunto, setLongitudAsunto] = useState(0);
+  const [nombreRemitente, setNombreRemitente] = useState("");
+  const [numeroFolios, setNumeroFolios] = useState("1");
   const selectorArchivo = useRef(null);
+  const avisoResultado = useRef(null);
+
+  useEffect(() => {
+    if (datosComprobante) avisoResultado.current?.focus();
+  }, [datosComprobante]);
+
   async function cargarTiposTramite() {
     const solicitud = ++solicitudTramites.current;
     setCatalogoTramites({ cargando: true, error: "", pendientes: 0 });
@@ -131,7 +141,7 @@ function FormularioRadicacion({ usuario }) {
       setEstadoCatalogos((estadoActual) => ({
         ...estadoActual,
         tiposTramite: tiposDisponibles.length
-          ? "El servidor calcula el término legal."
+          ? "El plazo de respuesta se calcula automáticamente."
           : pendientes
             ? "No hay trámites disponibles para radicar hasta configurar sus plazos."
             : "No hay tipos de trámite activos en el catálogo.",
@@ -255,6 +265,8 @@ function FormularioRadicacion({ usuario }) {
     }
     if (!intentoRadicacion.current && !archivosSeleccionados.length) {
       setErrorArchivos(errorArchivos || "Adjunta al menos un archivo PDF.");
+      // El botón queda lejos del selector: el foco lleva a la persona hasta el error.
+      selectorArchivo.current?.focus();
       return;
     }
 
@@ -279,6 +291,11 @@ function FormularioRadicacion({ usuario }) {
     setMensaje({ texto: "Enviando y guardando el radicado…", tono: "" });
     try {
       if (!intentoRadicacion.current) {
+        // Se repite aquí porque Enter envía sin que el campo pierda el foco.
+        datosFormulario.set(
+          "remitente_nombre",
+          formatearNombrePersona(datosFormulario.get("remitente_nombre")),
+        );
         datosFormulario.delete("archivos");
         archivosSeleccionados.forEach((archivo) =>
           datosFormulario.append("archivos", archivo),
@@ -336,7 +353,11 @@ function FormularioRadicacion({ usuario }) {
       setErrorComprobante("");
       formulario.reset();
       setTipoTramiteIdSeleccionado("");
+      setTipoRecepcion("");
       setTipoComunicacion("");
+      setDependenciaDestino("");
+      setNombreRemitente("");
+      setNumeroFolios("1");
       setDependenciaRemitente("");
       setTipoPersona("");
       setLongitudAsunto(0);
@@ -367,6 +388,15 @@ function FormularioRadicacion({ usuario }) {
     }
   }
 
+  const nombreDependencia = (id) =>
+    dependencias.find((dep) => String(dep.id) === String(id))?.nombre || "";
+  // Mientras otro envío está sin confirmar no se muestra el radicado anterior,
+  // para que nadie lo confunda con el que está en curso.
+  const mostrarResultado =
+    datosComprobante &&
+    !confirmacionPendiente &&
+    (!enProceso || generandoComprobante);
+
   return (
     <div className="page-register app-page">
       <EncabezadoAplicacion usuario={usuario} pantallaActual="radicar" />
@@ -374,10 +404,12 @@ function FormularioRadicacion({ usuario }) {
         <section className="radicar-card">
           <div className="radicar-titulo">
             <div>
-              <h2>Registro de nuevo trámite o documento</h2>
-              <p>Diligencia los campos requeridos para crear un radicado.</p>
+              <h2>Registrar nuevo trámite o documento</h2>
+              <p>
+                Los campos marcados con{" "}
+                <span className="campo-obligatorio">*</span> son obligatorios.
+              </p>
             </div>
-            <span>Radicación en línea</span>
           </div>
           <form
             id="radicadoForm"
@@ -389,23 +421,40 @@ function FormularioRadicacion({ usuario }) {
               disabled={enProceso || confirmacionPendiente}
             >
               <legend>Datos del radicado</legend>
-              <h2>Formulario de radicación</h2>
               <SeccionFormulario
                 numero="1"
                 titulo="Clasificación y tipo de recepción"
-                descripcion="Canal de entrada y trámite institucional."
+                descripcion="Cómo llegó el documento y qué trámite inicia."
               >
-                <div className="form-grid-3">
-                  <CampoFormulario etiqueta="Tipo de recepción">
-                    <select name="tipo_recepcion" required defaultValue="">
-                      <option value="" disabled>
-                        Selecciona el canal…
-                      </option>
-                      <option value="Digital">Digital</option>
-                      <option value="Fisico">Físico</option>
-                    </select>
-                  </CampoFormulario>
-                  <CampoFormulario etiqueta="Tipo de trámite">
+                <div className="form-grid-2">
+                  <CampoOpciones
+                    etiqueta="Tipo de recepción"
+                    nombre="tipo_recepcion"
+                    valor={tipoRecepcion}
+                    alCambiar={setTipoRecepcion}
+                    opciones={[
+                      ["Digital", "Digital"],
+                      ["Fisico", "Físico"],
+                    ]}
+                  />
+                  <CampoOpciones
+                    etiqueta="Clase de comunicación"
+                    nombre="tipo_comunicacion"
+                    valor={tipoComunicacion}
+                    alCambiar={(valor) => {
+                      setTipoComunicacion(valor);
+                      setDependenciaRemitente("");
+                      setTipoPersona("");
+                    }}
+                    opciones={[
+                      ["Interna", "Interna"],
+                      ["Externa", "Externa"],
+                    ]}
+                  />
+                  <CampoFormulario
+                    className="col-span-full"
+                    etiqueta="Tipo de trámite"
+                  >
                     <select
                       name="tipo_tramite_id"
                       required
@@ -430,16 +479,23 @@ function FormularioRadicacion({ usuario }) {
                       {estadoCatalogos.tiposTramite}
                     </small>
                     {catalogoTramites.pendientes > 0 && (
-                      <small role="status">
-                        {catalogoTramites.pendientes}{" "}
-                        {catalogoTramites.pendientes === 1
-                          ? "trámite pendiente"
-                          : "trámites pendientes"}{" "}
-                        de configuración de plazo. No aparecen en el selector
-                        hasta que el administrador configure un término vigente
-                        en Gestión de catálogos (días, tipo de días, fundamento
-                        y vigencia).
-                      </small>
+                      <details className="tramites-pendientes">
+                        <summary>
+                          {catalogoTramites.pendientes}{" "}
+                          {catalogoTramites.pendientes === 1
+                            ? "trámite pendiente"
+                            : "trámites pendientes"}{" "}
+                          de configuración de plazo
+                        </summary>
+                        <p>
+                          {catalogoTramites.pendientes === 1
+                            ? "No aparece"
+                            : "No aparecen"}{" "}
+                          en el selector hasta que el administrador configure un
+                          término vigente en Gestión de catálogos (días, tipo de
+                          días, fundamento y vigencia).
+                        </p>
+                      </details>
                     )}
                     {tiposTramite.some(
                       (tipo) =>
@@ -453,26 +509,11 @@ function FormularioRadicacion({ usuario }) {
                       </small>
                     )}
                   </CampoFormulario>
-                  <CampoFormulario etiqueta="Clase de comunicación">
-                    <select
-                      name="tipo_comunicacion"
-                      required
-                      value={tipoComunicacion}
-                      onChange={(evento) => {
-                        setTipoComunicacion(evento.target.value);
-                        setDependenciaRemitente("");
-                        setTipoPersona("");
-                      }}
-                    >
-                      <option value="" disabled>
-                        Selecciona la clase…
-                      </option>
-                      <option value="Interna">Interna</option>
-                      <option value="Externa">Externa</option>
-                    </select>
-                  </CampoFormulario>
                   {tipoComunicacion === "Interna" && (
-                    <CampoFormulario etiqueta="Dependencia remitente">
+                    <CampoFormulario
+                      className="col-span-full"
+                      etiqueta="Dependencia remitente"
+                    >
                       <select
                         name="dependencia_remitente_id"
                         required
@@ -491,7 +532,11 @@ function FormularioRadicacion({ usuario }) {
                           </option>
                         ))}
                       </select>
-                      <small>{estadoCatalogos.dependencias}</small>
+                      <small>
+                        {dependencias.length
+                          ? "Selecciona la dependencia que envía el documento."
+                          : estadoCatalogos.dependencias}
+                      </small>
                     </CampoFormulario>
                   )}
                 </div>
@@ -504,28 +549,31 @@ function FormularioRadicacion({ usuario }) {
               >
                 <div className="form-grid-2">
                   {tipoComunicacion === "Externa" && (
-                    <CampoFormulario etiqueta="Tipo de persona">
-                      <select
-                        name="remitente_tipo_persona"
-                        required
-                        value={tipoPersona}
-                        onChange={(evento) =>
-                          setTipoPersona(evento.target.value)
-                        }
-                      >
-                        <option value="" disabled>
-                          Selecciona el tipo de persona…
-                        </option>
-                        <option value="natural">Natural</option>
-                        <option value="juridica">Jurídica</option>
-                      </select>
-                    </CampoFormulario>
+                    <CampoOpciones
+                      className="col-span-full"
+                      etiqueta="Tipo de persona"
+                      nombre="remitente_tipo_persona"
+                      valor={tipoPersona}
+                      alCambiar={setTipoPersona}
+                      opciones={[
+                        ["natural", "Natural"],
+                        ["juridica", "Jurídica"],
+                      ]}
+                    />
                   )}
                   <CampoFormulario etiqueta="Nombre completo del remitente">
                     <input
                       name="remitente_nombre"
                       maxLength="150"
                       placeholder="Ej. Juan Pérez González"
+                      onChange={(evento) =>
+                        setNombreRemitente(evento.target.value)
+                      }
+                      onBlur={(evento) => {
+                        evento.target.value = formatearNombrePersona(
+                          evento.target.value,
+                        );
+                      }}
                       required
                     />
                   </CampoFormulario>
@@ -608,8 +656,11 @@ function FormularioRadicacion({ usuario }) {
                 titulo="Destino y resumen del trámite"
                 descripcion="Dependencia competente, folios, responsable y asunto."
               >
-                <div className="form-grid-3">
-                  <CampoFormulario etiqueta="Dependencia de destino">
+                <div className="form-grid-2">
+                  <CampoFormulario
+                    className="col-span-full"
+                    etiqueta="Dependencia de destino"
+                  >
                     <select
                       name="dependencia_destino_id"
                       required
@@ -633,7 +684,10 @@ function FormularioRadicacion({ usuario }) {
                   </CampoFormulario>
                   {dependenciaDestino === "todas" &&
                     requiereRespuestaSeleccionada && (
-                      <CampoFormulario etiqueta="Dependencia responsable del global">
+                      <CampoFormulario
+                        className="col-span-full"
+                        etiqueta="Dependencia responsable del global"
+                      >
                         <select
                           name="dependencia_responsable_id"
                           required
@@ -666,6 +720,7 @@ function FormularioRadicacion({ usuario }) {
                       name="numero_folios"
                       min="1"
                       defaultValue="1"
+                      onChange={(evento) => setNumeroFolios(evento.target.value)}
                       required
                     />
                   </CampoFormulario>
@@ -703,7 +758,7 @@ function FormularioRadicacion({ usuario }) {
               <SeccionFormulario
                 numero="4"
                 titulo="Soporte documental"
-                descripcion="Adjunta hasta 5 documentos PDF (máx. 10 MB cada uno)."
+                descripcion="Documentos que acompañan la radicación."
               >
                 <div
                   className={`upload-field${errorArchivos ? " upload-field--invalid" : ""}${archivosSeleccionados.length ? " upload-field--has-files" : ""}${arrastreActivo ? " upload-field--drag-active" : ""}`}
@@ -833,50 +888,100 @@ function FormularioRadicacion({ usuario }) {
                 </div>
               </SeccionFormulario>
             </fieldset>
-            <button
-              className="radicar-submit"
-              type="submit"
-              disabled={enProceso || generandoComprobante}
-            >
-              {generandoComprobante
-                ? "Preparando comprobante…"
-                : enProceso
-                  ? "Guardando radicado…"
-                  : confirmacionPendiente
-                    ? "Reintentar confirmación"
-                    : "Generar radicado y registrar"}
-            </button>
-            {confirmacionPendiente && (
-              <p role="alert">
-                No se confirmó el resultado. Conservamos los datos y PDFs
-                originales. Reintenta la confirmación antes de crear otro
-                radicado. No recargues ni cierres esta pantalla: el intento se
-                conserva solo en memoria. Si ya saliste, comprueba primero el
-                registro en Consulta antes de volver a radicar.
-              </p>
-            )}
-            <MensajeEstado tono={mensaje.tono}>{mensaje.texto}</MensajeEstado>
-            {generandoComprobante && (
-              <p role="status">Generando comprobante…</p>
-            )}
-            {errorComprobante && datosComprobante && (
-              <div>
-                <p className="auth-message" data-state="error" role="alert">
-                  El radicado {datosComprobante.numero_radicado} ya está
-                  guardado, pero no se pudo generar o iniciar la descarga del
-                  comprobante. {errorComprobante} No vuelvas a registrar este
-                  documento. Puedes reintentar el comprobante o recuperarlo
-                  desde Consultar radicados.
-                </p>
-                <button
-                  type="button"
-                  disabled={enProceso || generandoComprobante}
-                  onClick={() => descargarComprobante(datosComprobante)}
+            <aside className="radicar-lateral" aria-label="Carátula y registro">
+              {mostrarResultado && (
+                <section
+                  ref={avisoResultado}
+                  className="radicado-resultado"
+                  tabIndex="-1"
+                  aria-labelledby="resultado-titulo resultado-numero"
                 >
-                  Reintentar comprobante
-                </button>
-              </div>
-            )}
+                  <h3 id="resultado-titulo">Último radicado guardado</h3>
+                  <p id="resultado-numero" className="radicado-resultado__numero">
+                    {datosComprobante.numero_radicado}
+                  </p>
+                  {!errorComprobante && (
+                    <button
+                      type="button"
+                      className="radicar-secundario"
+                      disabled={enProceso || generandoComprobante}
+                      onClick={() => descargarComprobante(datosComprobante)}
+                    >
+                      Descargar comprobante otra vez
+                    </button>
+                  )}
+                </section>
+              )}
+              <CaratulaRadicado
+                filas={[
+                  ["Remitente", formatearNombrePersona(nombreRemitente)],
+                  ...(tipoComunicacion === "Interna"
+                    ? [["Origen", nombreDependencia(dependenciaRemitente)]]
+                    : []),
+                  ["Trámite", tramiteSeleccionado?.nombre],
+                  ["Comunicación", tipoComunicacion],
+                  ["Recepción", tipoRecepcion === "Fisico" ? "Físico" : tipoRecepcion],
+                  [
+                    "Destino",
+                    dependenciaDestino === "todas"
+                      ? "Todas las dependencias"
+                      : nombreDependencia(dependenciaDestino),
+                  ],
+                  ["Folios", numeroFolios],
+                  [
+                    "Adjuntos",
+                    archivosSeleccionados.length
+                      ? `${archivosSeleccionados.length} PDF`
+                      : "",
+                  ],
+                ]}
+              />
+              <button
+                className="radicar-submit"
+                type="submit"
+                disabled={enProceso || generandoComprobante}
+              >
+                {generandoComprobante
+                  ? "Preparando comprobante…"
+                  : enProceso
+                    ? "Guardando radicado…"
+                    : confirmacionPendiente
+                      ? "Reintentar confirmación"
+                      : "Generar radicado y registrar"}
+              </button>
+              {confirmacionPendiente && (
+                <p className="radicar-pendiente" role="alert">
+                  No se confirmó el resultado. Conservamos los datos y PDFs
+                  originales. Reintenta la confirmación antes de crear otro
+                  radicado. No recargues ni cierres esta pantalla: el intento se
+                  conserva solo en memoria. Si ya saliste, comprueba primero el
+                  registro en Consulta antes de volver a radicar.
+                </p>
+              )}
+              <MensajeEstado tono={mensaje.tono}>{mensaje.texto}</MensajeEstado>
+              {generandoComprobante && (
+                <p role="status">Generando comprobante…</p>
+              )}
+              {errorComprobante && datosComprobante && (
+                <div>
+                  <p className="auth-message" data-state="error" role="alert">
+                    El radicado {datosComprobante.numero_radicado} ya está
+                    guardado, pero no se pudo generar o iniciar la descarga del
+                    comprobante. {errorComprobante} No vuelvas a registrar este
+                    documento. Puedes reintentar el comprobante o recuperarlo
+                    desde Consultar radicados.
+                  </p>
+                  <button
+                    type="button"
+                    className="radicar-secundario"
+                    disabled={enProceso || generandoComprobante}
+                    onClick={() => descargarComprobante(datosComprobante)}
+                  >
+                    Reintentar comprobante
+                  </button>
+                </div>
+              )}
+            </aside>
           </form>
         </section>
       </main>
@@ -897,6 +1002,61 @@ function SeccionFormulario({ numero, titulo, descripcion, children }) {
       </header>
       {children}
     </section>
+  );
+}
+
+// Resumen visual de lo que se va a registrar. No es una región viva: leer cada
+// cambio interrumpiría a quien escribe con lector de pantalla.
+function CaratulaRadicado({ filas }) {
+  return (
+    <section className="caratula" aria-labelledby="caratula-titulo">
+      <header className="caratula__franja">
+        <h3 id="caratula-titulo">Carátula del radicado</h3>
+        <p>El número se asigna al registrar</p>
+      </header>
+      <dl className="caratula__datos">
+        {filas.map(([nombre, valor]) => (
+          <div key={nombre}>
+            <dt>{nombre}</dt>
+            <dd data-vacio={valor ? undefined : "true"}>
+              {valor || "Sin definir"}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+function CampoOpciones({
+  etiqueta,
+  nombre,
+  opciones,
+  valor,
+  alCambiar,
+  className = "",
+}) {
+  return (
+    <fieldset className={`campo-opciones ${className}`.trim()}>
+      <legend>
+        {etiqueta} <span className="campo-obligatorio">*</span>
+      </legend>
+      <div className="campo-opciones__lista">
+        {opciones.map(([valorOpcion, texto]) => (
+          <label key={valorOpcion}>
+            <input
+              type="radio"
+              name={nombre}
+              value={valorOpcion}
+              checked={valor === valorOpcion}
+              onChange={() => alCambiar(valorOpcion)}
+              required
+            />
+            <span>{texto}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 
@@ -924,7 +1084,7 @@ function CampoFormulario({
     contenido[indiceControl] = cloneElement(control, { id: idControl });
 
   return (
-    <div className={className}>
+    <div className={`campo ${className}`.trim()}>
       <label htmlFor={control ? idControl : undefined}>
         {etiqueta}{" "}
         {required ? (

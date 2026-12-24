@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PaginaRadicacion } from "../../src/paginas/Radicacion.jsx";
@@ -36,6 +36,27 @@ function prepararCatalogos() {
   });
 }
 
+const RECEPCION = /tipo de recepción/i;
+const CLASE = /clase de comunicación/i;
+const PERSONA = /tipo de persona/i;
+
+function opcion(grupo, nombre) {
+  return within(screen.getByRole("group", { name: grupo })).getByRole("radio", { name: nombre });
+}
+
+function elegir(grupo, nombre) {
+  fireEvent.click(opcion(grupo, nombre));
+}
+
+function valorElegido(grupo) {
+  return screen.getByRole("group", { name: grupo }).querySelector("input:checked")?.value ?? "";
+}
+
+function datoCaratula(nombre) {
+  const caratula = screen.getByRole("region", { name: "Carátula del radicado" });
+  return within(caratula).getByText(nombre).nextElementSibling.textContent;
+}
+
 async function abrirRadicacion() {
   render(<PaginaRadicacion />);
   await screen.findByText("Solicitud general", { selector: "option" });
@@ -45,16 +66,10 @@ async function abrirRadicacion() {
 }
 
 async function completarFormulario(user, destino = "3") {
-  await user.selectOptions(
-    screen.getByLabelText(/tipo de recepción/i),
-    "Digital",
-  );
-  await user.selectOptions(
-    screen.getByLabelText(/clase de comunicación/i),
-    "Externa",
-  );
+  await user.click(opcion(RECEPCION, "Digital"));
+  await user.click(opcion(CLASE, "Externa"));
   await user.selectOptions(screen.getByLabelText(/tipo de trámite/i), "10");
-  await user.selectOptions(screen.getByLabelText(/tipo de persona/i), "natural");
+  await user.click(opcion(PERSONA, "Natural"));
   for (const [etiqueta, valor] of [
     [/nombre completo del remitente/i, "María Torres"],
     [/cédula/i, "12345678"],
@@ -216,39 +231,37 @@ describe("radicación React", () => {
 
   it("muestra solo el origen interno y limpia selecciones incompatibles al cambiar de clase", async () => {
     await abrirRadicacion();
-    const clase = screen.getByLabelText(/clase de comunicación/i);
-    fireEvent.change(clase, { target: { value: "Interna" } });
+    elegir(CLASE, "Interna");
     const origen = screen.getByLabelText(/dependencia remitente/i);
     expect(origen.required).toBe(true);
     expect(Array.from(origen.options).map((opcion) => opcion.value)).toEqual(["", "3"]);
-    expect(screen.queryByLabelText(/tipo de persona/i)).toBeNull();
+    expect(screen.queryByRole("group", { name: PERSONA })).toBeNull();
     expect(screen.getByLabelText(/correo electrónico/i).required).toBe(false);
     fireEvent.change(origen, { target: { value: "3" } });
-    fireEvent.change(clase, { target: { value: "Externa" } });
+    elegir(CLASE, "Externa");
     expect(screen.queryByLabelText(/dependencia remitente/i)).toBeNull();
     expect(screen.getByLabelText(/correo electrónico/i).required).toBe(true);
-    fireEvent.change(screen.getByLabelText(/tipo de persona/i), { target: { value: "juridica" } });
+    elegir(PERSONA, "Jurídica");
     expect(screen.getByLabelText(/razón social/i).maxLength).toBe(150);
     expect(screen.getByLabelText(/nit de la entidad/i).required).toBe(true);
-    fireEvent.change(clase, { target: { value: "Interna" } });
+    elegir(CLASE, "Interna");
     expect(screen.getByLabelText(/dependencia remitente/i).value).toBe("");
     expect(screen.getByLabelText(/nit de la entidad/i).required).toBe(false);
-    fireEvent.change(clase, { target: { value: "Externa" } });
-    expect(screen.getByLabelText(/tipo de persona/i).value).toBe("");
+    elegir(CLASE, "Externa");
+    expect(valorElegido(PERSONA)).toBe("");
   });
 
   it.each(["natural", "juridica"])("conserva entidad al alternar desde externa %s sin enviarla en interna y mantiene NIT opcional", async (persona) => {
     await abrirRadicacion();
-    const clase = screen.getByLabelText(/clase de comunicación/i);
-    fireEvent.change(clase, { target: { value: "Externa" } });
-    fireEvent.change(screen.getByLabelText(/tipo de persona/i), { target: { value: persona } });
+    elegir(CLASE, "Externa");
+    elegir(PERSONA, persona === "juridica" ? "Jurídica" : "Natural");
     const entidad = screen.getByLabelText(persona === "juridica" ? /razón social/i : /entidad \/ empresa/i);
     const nit = screen.getByLabelText(/nit de la entidad/i);
     fireEvent.change(entidad, { target: { value: "Entidad conservada" } });
     fireEvent.change(nit, { target: { value: "900123" } });
     expect(entidad.disabled).toBe(false);
     expect(entidad.required).toBe(true);
-    fireEvent.change(clase, { target: { value: "Interna" } });
+    elegir(CLASE, "Interna");
     expect(screen.getByLabelText(/entidad \/ empresa/i)).toBe(entidad);
     expect(entidad.disabled).toBe(true);
     expect(entidad.required).toBe(false);
@@ -259,8 +272,8 @@ describe("radicación React", () => {
     const datosInternos = new FormData(entidad.form);
     expect(datosInternos.has("remitente_entidad")).toBe(false);
     expect(datosInternos.get("remitente_nit")).toBe("900123");
-    fireEvent.change(clase, { target: { value: "Externa" } });
-    fireEvent.change(screen.getByLabelText(/tipo de persona/i), { target: { value: persona } });
+    elegir(CLASE, "Externa");
+    elegir(PERSONA, persona === "juridica" ? "Jurídica" : "Natural");
     expect(entidad.disabled).toBe(false);
     expect(entidad.required).toBe(true);
     expect(entidad.labels[0].querySelector(".campo-obligatorio")).not.toBeNull();
@@ -282,7 +295,7 @@ describe("radicación React", () => {
     await abrirRadicacion();
     await completarFormulario(user);
     if (exito) fireEvent.change(screen.getByLabelText(/entidad \/ empresa/i), { target: { value: "" } });
-    fireEvent.change(screen.getByLabelText(/clase de comunicación/i), { target: { value: "Interna" } });
+    elegir(CLASE, "Interna");
     fireEvent.change(screen.getByLabelText(/dependencia remitente/i), { target: { value: "3" } });
     fireEvent.change(screen.getByLabelText(/correo electrónico/i), { target: { value: "" } });
     await user.upload(screen.getByLabelText("Documentos PDF de soporte"),
@@ -297,7 +310,7 @@ describe("radicación React", () => {
       expect(crearPdfComprobante).toHaveBeenCalledWith(expect.objectContaining({
         dependencia_remitente: "Nombre histórico confirmado", tipo_comunicacion: "Interna",
       }));
-      expect(screen.getByLabelText(/clase de comunicación/i).value).toBe("");
+      expect(valorElegido(CLASE)).toBe("");
       expect(screen.queryByLabelText(/dependencia remitente/i)).toBeNull();
       expect(screen.getByLabelText(/entidad \/ empresa/i).value).toBe("");
     } else {
@@ -320,7 +333,7 @@ describe("radicación React", () => {
     const user = userEvent.setup({ delay: null });
     await abrirRadicacion();
     await completarFormulario(user);
-    fireEvent.change(screen.getByLabelText(/tipo de persona/i), { target: { value: "juridica" } });
+    elegir(PERSONA, "Jurídica");
     await user.upload(screen.getByLabelText("Documentos PDF de soporte"),
       new File(["PDF"], "externa.pdf", { type: "application/pdf" }));
     const boton = screen.getByRole("button", { name: "Generar radicado y registrar" });
@@ -451,11 +464,128 @@ describe("radicación React", () => {
 
   it("inicia la clase de comunicación vacía y la exige", async () => {
     await abrirRadicacion();
-    const selector = screen.getByLabelText(/clase de comunicación/i);
-    expect(selector.value).toBe("");
-    expect(selector.required).toBe(true);
-    expect(selector.checkValidity()).toBe(false);
+    expect(valorElegido(CLASE)).toBe("");
+    for (const nombre of ["Interna", "Externa"]) {
+      expect(opcion(CLASE, nombre).required).toBe(true);
+      expect(opcion(CLASE, nombre).checkValidity()).toBe(false);
+    }
   });
+
+  it("ofrece las opciones visibles con los nombres y valores que espera el servidor", async () => {
+    await abrirRadicacion();
+    elegir(RECEPCION, "Físico");
+    elegir(CLASE, "Externa");
+    elegir(PERSONA, "Jurídica");
+    const datos = new FormData(document.getElementById("radicadoForm"));
+    expect(datos.getAll("tipo_recepcion")).toEqual(["Fisico"]);
+    expect(datos.getAll("tipo_comunicacion")).toEqual(["Externa"]);
+    expect(datos.getAll("remitente_tipo_persona")).toEqual(["juridica"]);
+    expect(opcion(RECEPCION, "Digital").value).toBe("Digital");
+    expect(opcion(CLASE, "Interna").value).toBe("Interna");
+    expect(opcion(PERSONA, "Natural").value).toBe("natural");
+  });
+
+  it("indica qué dependencia elegir como remitente en una comunicación interna", async () => {
+    await abrirRadicacion();
+    elegir(CLASE, "Interna");
+    const campo = screen.getByLabelText(/dependencia remitente/i).parentElement;
+    expect(within(campo).getByText("Selecciona la dependencia que envía el documento.")).toBeTruthy();
+    expect(screen.getAllByText("Selecciona la dependencia de destino.")).toHaveLength(1);
+  });
+
+  it.each([true, false])("unifica el nombre del remitente en pantalla, servidor y comprobante (sale del campo: %s)", async (saleDelCampo) => {
+    const base = solicitarApi.getMockImplementation();
+    solicitarApi.mockImplementation(async (ruta, opciones) => ruta === "/api/radicados"
+      ? { json: async () => ({ success: true, radicado: "RAD-NOMBRE", tipo_comunicacion: "Externa" }) }
+      : base(ruta, opciones));
+    const user = userEvent.setup({ delay: null });
+    await abrirRadicacion();
+    await completarFormulario(user);
+    await user.upload(screen.getByLabelText("Documentos PDF de soporte"),
+      new File(["PDF"], "solicitud.pdf", { type: "application/pdf" }));
+    const nombre = screen.getByLabelText(/nombre completo del remitente/i);
+    fireEvent.change(nombre, { target: { value: "gLORIA  DE LA CRUZ" } });
+    expect(datoCaratula("Remitente")).toBe("Gloria de la Cruz");
+    if (saleDelCampo) {
+      fireEvent.blur(nombre);
+      expect(nombre.value).toBe("Gloria de la Cruz");
+      await user.click(screen.getByRole("button", { name: "Generar radicado y registrar" }));
+    } else {
+      // El envío con Enter real se comprueba en radicacion.visual.spec.js.
+      fireEvent.submit(nombre.form);
+    }
+    await screen.findByText(/Radicado RAD-NOMBRE guardado/);
+    const cuerpo = solicitarApi.mock.calls.find(([ruta]) => ruta === "/api/radicados")[1].body;
+    expect(cuerpo.getAll("remitente_nombre")).toEqual(["Gloria de la Cruz"]);
+    expect(crearPdfComprobante).toHaveBeenCalledWith(expect.objectContaining({ remitente_nombre: "Gloria de la Cruz" }));
+  }, 10_000);
+
+  it("lleva el foco al selector cuando falta el PDF", async () => {
+    const user = userEvent.setup({ delay: null });
+    await abrirRadicacion();
+    await completarFormulario(user);
+    await user.click(screen.getByRole("button", { name: "Generar radicado y registrar" }));
+    await screen.findByText("Adjunta al menos un archivo PDF.");
+    expect(document.activeElement).toBe(screen.getByLabelText("Documentos PDF de soporte"));
+  });
+
+  it("refleja los datos en la carátula, destaca el número sin mostrar el PIN y limpia todo al guardar", async () => {
+    const base = solicitarApi.getMockImplementation();
+    solicitarApi.mockImplementation(async (ruta, opciones) => ruta === "/api/radicados"
+      ? { json: async () => ({ success: true, radicado: "RAD-CARATULA", tipo_comunicacion: "Externa", portal_pin: "PIN-SINTETICO" }) }
+      : base(ruta, opciones));
+    const user = userEvent.setup({ delay: null });
+    await abrirRadicacion();
+    expect(datoCaratula("Remitente")).toBe("Sin definir");
+    expect(datoCaratula("Folios")).toBe("1");
+    await completarFormulario(user);
+    fireEvent.change(screen.getByLabelText(/número de folios/i), { target: { value: "4" } });
+    await user.upload(screen.getByLabelText("Documentos PDF de soporte"),
+      new File(["PDF"], "solicitud.pdf", { type: "application/pdf" }));
+    expect(["Remitente", "Trámite", "Comunicación", "Recepción", "Destino", "Folios", "Adjuntos"].map(datoCaratula))
+      .toEqual(["María Torres", "Solicitud general", "Externa", "Digital", "Secretaría de Gobierno", "4", "1 PDF"]);
+
+    await user.click(screen.getByRole("button", { name: "Generar radicado y registrar" }));
+    const resultado = await screen.findByRole("region", { name: "Último radicado guardado RAD-CARATULA" });
+    expect(document.activeElement).toBe(resultado);
+    expect(document.body.textContent).not.toContain("PIN-SINTETICO");
+    expect(["Remitente", "Trámite", "Comunicación", "Recepción", "Destino", "Folios", "Adjuntos"].map(datoCaratula))
+      .toEqual(["Sin definir", "Sin definir", "Sin definir", "Sin definir", "Sin definir", "1", "Sin definir"]);
+    expect(screen.getByLabelText(/dependencia de destino/i).value).toBe("");
+    expect(screen.getByLabelText(/número de folios/i).value).toBe("1");
+    expect(valorElegido(RECEPCION)).toBe("");
+
+    await user.click(within(resultado).getByRole("button", { name: "Descargar comprobante otra vez" }));
+    await waitFor(() => expect(guardarPdf).toHaveBeenCalledTimes(2));
+    expect(crearPdfComprobante.mock.calls[1][0]).toEqual(crearPdfComprobante.mock.calls[0][0]);
+    expect(solicitarApi.mock.calls.filter(([ruta]) => ruta === "/api/radicados")).toHaveLength(1);
+  }, 10_000);
+
+  it("oculta el radicado anterior mientras el siguiente no está confirmado", async () => {
+    const base = solicitarApi.getMockImplementation();
+    let envios = 0;
+    solicitarApi.mockImplementation(async (ruta, opciones) => {
+      if (ruta !== "/api/radicados") return base(ruta, opciones);
+      if (++envios === 2) throw Object.assign(new Error("Sin confirmación"), { status: 500 });
+      return { json: async () => ({ success: true, radicado: `RAD-ENVIO-${envios}` }) };
+    });
+    const user = userEvent.setup({ delay: null });
+    await abrirRadicacion();
+    const adjuntar = () => user.upload(screen.getByLabelText("Documentos PDF de soporte"),
+      new File(["PDF"], "solicitud.pdf", { type: "application/pdf" }));
+    await completarFormulario(user);
+    await adjuntar();
+    await user.click(screen.getByRole("button", { name: "Generar radicado y registrar" }));
+    await screen.findByRole("region", { name: /RAD-ENVIO-1/ });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Generar radicado y registrar" }).disabled).toBe(false));
+    await completarFormulario(user);
+    await adjuntar();
+    await user.click(screen.getByRole("button", { name: "Generar radicado y registrar" }));
+    const reintentar = await screen.findByRole("button", { name: "Reintentar confirmación" });
+    expect(screen.queryByRole("region", { name: /RAD-ENVIO/ })).toBeNull();
+    await user.click(reintentar);
+    expect(await screen.findByRole("region", { name: /RAD-ENVIO-3/ })).toBeTruthy();
+  }, 10_000);
 
   it("ofrece el destino compartido sin cambiar los IDs de dependencias", async () => {
     await abrirRadicacion();
@@ -471,7 +601,7 @@ describe("radicación React", () => {
     const user = userEvent.setup();
     await abrirRadicacion();
     await user.selectOptions(screen.getByLabelText(/tipo de trámite/i), "10");
-    await user.selectOptions(screen.getByLabelText(/clase de comunicación/i), "Interna");
+    await user.click(opcion(CLASE, "Interna"));
     await user.selectOptions(screen.getByLabelText(/dependencia de destino/i), "todas");
     expect(screen.getByLabelText(/dependencia responsable del global/i)).toBeTruthy();
   });

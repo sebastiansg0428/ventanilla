@@ -72,3 +72,4 @@ tarea documental independiente.
 | FE-093 | [Visibilidad segura del PIN en el portal ciudadano](093-portal-ciudadano-pin-seguro.md) | completed | Relacionada con FEAT-092 |
 | FE-094 | [Búsqueda por dependencia y paginación compacta de alertas](094-busqueda-dependencias-y-paginacion-alertas.md) | completed | Relacionada con FEAT-CONSULTA |
 | FE-095 | [Rediseño visual de la pantalla de inicio de sesión](095-redisenio-inicio-sesion.md) | completed | Sustituye la apariencia conservada por la 049 |
+| FE-096 | [Rediseño visual de la pantalla de radicación](096-redisenio-radicacion.md) | completed | Sustituye la apariencia conservada por la 050 |
