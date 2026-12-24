@@ -667,7 +667,7 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
               <button type="button" className="entregas-boton" onClick={() => setRevisionDocumentos(n => n + 1)}>Reintentar documentos de respuesta</button></>}
             {documentos?.length === 0 && <p>La respuesta institucional no tiene PDF adjuntos.</p>}
             {documentos?.map(d => <label key={d.id} className="entregas-documento">
-              <input type="checkbox" checked={seleccionados.includes(d.id)} onChange={e => setSeleccionados(prev =>
+              <input id={`entrega-documento-${d.id}`} type="checkbox" checked={seleccionados.includes(d.id)} onChange={e => setSeleccionados(prev =>
                 e.target.checked ? [...prev, d.id] : prev.filter(id => id !== d.id))} />
               <span>{d.nombre_archivo} · {(d.tamano_bytes / (1024 * 1024)).toFixed(1)} MB</span>
             </label>)}
@@ -757,7 +757,7 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
             </div>
           </div>
           {resultado === "entrega_acreditada" && <label className="entregas-confirmacion entregas-campo--ancho">
-            <input type="checkbox" checked={confirmacionEntrega} disabled={cerrado}
+            <input id="entrega-confirmacion" type="checkbox" checked={confirmacionEntrega} disabled={cerrado}
               onChange={e => setConfirmacionEntrega(e.target.checked)} />
             <span>Confirmo que la entrega ocurrió al destinatario indicado y que la constancia adjunta corresponde a la recepción.</span>
           </label>}

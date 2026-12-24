@@ -26,7 +26,11 @@ export function PaginaRadicacion() {
 
 function FormularioRadicacion({ usuario }) {
   const [tiposTramite, setTiposTramite] = useState([]);
-  const [catalogoTramites, setCatalogoTramites] = useState({ cargando: true, error: "", pendientes: 0 });
+  const [catalogoTramites, setCatalogoTramites] = useState({
+    cargando: true,
+    error: "",
+    pendientes: 0,
+  });
   const solicitudTramites = useRef(0);
   const [tipoTramiteIdSeleccionado, setTipoTramiteIdSeleccionado] =
     useState("");
@@ -43,13 +47,25 @@ function FormularioRadicacion({ usuario }) {
     ? tramiteSeleccionado.requiere_respuesta !== 0 &&
       tramiteSeleccionado.requiere_respuesta !== false
     : false;
-  const esJuridica = tipoComunicacion === "Externa" && tipoPersona === "juridica";
+  const esJuridica =
+    tipoComunicacion === "Externa" && tipoPersona === "juridica";
   useEffect(() => {
-    if (dependenciaDestino === "todas" && requiereRespuestaSeleccionada && dependencias.length && !dependenciaResponsable) {
+    if (
+      dependenciaDestino === "todas" &&
+      requiereRespuestaSeleccionada &&
+      dependencias.length &&
+      !dependenciaResponsable
+    ) {
       setDependenciaResponsable(String(dependencias[0].id));
     }
-    if (dependenciaDestino !== "todas" || !requiereRespuestaSeleccionada) setDependenciaResponsable("");
-  }, [dependenciaDestino, dependencias, dependenciaResponsable, requiereRespuestaSeleccionada]);
+    if (dependenciaDestino !== "todas" || !requiereRespuestaSeleccionada)
+      setDependenciaResponsable("");
+  }, [
+    dependenciaDestino,
+    dependencias,
+    dependenciaResponsable,
+    requiereRespuestaSeleccionada,
+  ]);
   const [estadoCatalogos, setEstadoCatalogos] = useState({
     tiposTramite: "Cargando tipos de trámite…",
     dependencias: "Cargando dependencias…",
@@ -79,34 +95,56 @@ function FormularioRadicacion({ usuario }) {
     try {
       const respuesta = await solicitarApi("/api/tipos-tramite");
       const resultado = await respuesta.json();
-      if (!resultado || resultado.success === false || !Array.isArray(resultado.tipos_tramite) ||
-        resultado.tipos_tramite.some(registro => !registro ||
-          !Number.isSafeInteger(registro.id) || registro.id < 1 ||
-          typeof registro.nombre !== "string" || !registro.nombre.trim())) {
-        throw new Error("El catálogo de trámites no tiene el formato esperado.");
+      if (
+        !resultado ||
+        resultado.success === false ||
+        !Array.isArray(resultado.tipos_tramite) ||
+        resultado.tipos_tramite.some(
+          (registro) =>
+            !registro ||
+            !Number.isSafeInteger(registro.id) ||
+            registro.id < 1 ||
+            typeof registro.nombre !== "string" ||
+            !registro.nombre.trim(),
+        )
+      ) {
+        throw new Error(
+          "El catálogo de trámites no tiene el formato esperado.",
+        );
       }
       if (solicitud !== solicitudTramites.current) return;
       const tiposDisponibles = resultado.tipos_tramite.filter(
-        (registro) => registro.requiere_respuesta === 0 ||
-          registro.requiere_respuesta === false || registro.termino_legal_id != null,
+        (registro) =>
+          registro.requiere_respuesta === 0 ||
+          registro.requiere_respuesta === false ||
+          registro.termino_legal_id != null,
       );
       setTiposTramite(tiposDisponibles);
-      setTipoTramiteIdSeleccionado(actual =>
-        tiposDisponibles.some(tipo => String(tipo.id) === actual) ? actual : "");
-      const pendientes = resultado.tipos_tramite.length - tiposDisponibles.length;
+      setTipoTramiteIdSeleccionado((actual) =>
+        tiposDisponibles.some((tipo) => String(tipo.id) === actual)
+          ? actual
+          : "",
+      );
+      const pendientes =
+        resultado.tipos_tramite.length - tiposDisponibles.length;
       setCatalogoTramites({ cargando: false, error: "", pendientes });
       setEstadoCatalogos((estadoActual) => ({
         ...estadoActual,
         tiposTramite: tiposDisponibles.length
           ? "El servidor calcula el término legal."
-          : pendientes ? "No hay trámites disponibles para radicar hasta configurar sus plazos."
-          : "No hay tipos de trámite activos en el catálogo.",
+          : pendientes
+            ? "No hay trámites disponibles para radicar hasta configurar sus plazos."
+            : "No hay tipos de trámite activos en el catálogo.",
       }));
     } catch (error) {
       if (solicitud !== solicitudTramites.current) return;
       setTiposTramite([]);
       setTipoTramiteIdSeleccionado("");
-      setCatalogoTramites({ cargando: false, error: error.message, pendientes: 0 });
+      setCatalogoTramites({
+        cargando: false,
+        error: error.message,
+        pendientes: 0,
+      });
       setEstadoCatalogos((estadoActual) => ({
         ...estadoActual,
         tiposTramite: `No se pudieron cargar los trámites. ${error.message}`,
@@ -141,7 +179,9 @@ function FormularioRadicacion({ usuario }) {
   useEffect(() => {
     cargarTiposTramite();
     cargarDependencias();
-    return () => { solicitudTramites.current++; };
+    return () => {
+      solicitudTramites.current++;
+    };
   }, [usuario.id, usuario.rol]);
 
   function aceptarArchivos(archivosCandidatos) {
@@ -149,9 +189,8 @@ function FormularioRadicacion({ usuario }) {
     const seleccion = Array.from(archivosCandidatos || []);
     if (!seleccion.length) return;
     let detalleError = "";
-    let error = seleccion.length > 5
-      ? "Puedes adjuntar máximo 5 archivos PDF."
-      : "";
+    let error =
+      seleccion.length > 5 ? "Puedes adjuntar máximo 5 archivos PDF." : "";
     if (error) {
       detalleError = `Se rechazó la selección completa de ${seleccion.length} archivos. No se adjuntó ningún archivo. Selecciona hasta 5 PDF.`;
     }
@@ -167,7 +206,8 @@ function FormularioRadicacion({ usuario }) {
         if (error) break;
       }
       if (error) {
-        detalleError = "No se adjuntó ningún archivo. Corrige el archivo indicado y vuelve a seleccionar.";
+        detalleError =
+          "No se adjuntó ningún archivo. Corrige el archivo indicado y vuelve a seleccionar.";
       }
     }
     setMensaje({ texto: "", tono: "" });
@@ -201,7 +241,12 @@ function FormularioRadicacion({ usuario }) {
     evento.preventDefault();
     if (envioEnProceso.current || comprobanteEnProceso.current) return;
     const formulario = evento.currentTarget;
-    if (!intentoRadicacion.current && (catalogoTramites.cargando || !tiposTramite.length || !dependencias.length)) {
+    if (
+      !intentoRadicacion.current &&
+      (catalogoTramites.cargando ||
+        !tiposTramite.length ||
+        !dependencias.length)
+    ) {
       setMensaje({
         texto: "Espera a que los catálogos estén disponibles antes de radicar.",
         tono: "error",
@@ -213,11 +258,14 @@ function FormularioRadicacion({ usuario }) {
       return;
     }
 
-    const datosFormulario = intentoRadicacion.current?.datos || new FormData(formulario);
-    const tramite = intentoRadicacion.current?.tramite || tiposTramite.find(
-      (tipo) =>
-        String(tipo.id) === String(datosFormulario.get("tipo_tramite_id")),
-    );
+    const datosFormulario =
+      intentoRadicacion.current?.datos || new FormData(formulario);
+    const tramite =
+      intentoRadicacion.current?.tramite ||
+      tiposTramite.find(
+        (tipo) =>
+          String(tipo.id) === String(datosFormulario.get("tipo_tramite_id")),
+      );
     if (!tramite) {
       setMensaje({
         texto: "Selecciona un tipo de trámite válido.",
@@ -235,7 +283,11 @@ function FormularioRadicacion({ usuario }) {
         archivosSeleccionados.forEach((archivo) =>
           datosFormulario.append("archivos", archivo),
         );
-        intentoRadicacion.current = { clave: crearClaveIdempotencia(), datos: datosFormulario, tramite };
+        intentoRadicacion.current = {
+          clave: crearClaveIdempotencia(),
+          datos: datosFormulario,
+          tramite,
+        };
       }
       const respuesta = await solicitarApi("/api/radicados", {
         method: "POST",
@@ -272,7 +324,10 @@ function FormularioRadicacion({ usuario }) {
         fecha_hora: resultado.fecha_hora_recepcion_legible,
         portal_pin: resultado.portal_pin || "",
         portal_url: resultado.portal_pin
-          ? new URL(`consultar.html?radicado=${encodeURIComponent(resultado.radicado)}`, window.location.href).href
+          ? new URL(
+              `consultar.html?radicado=${encodeURIComponent(resultado.radicado)}`,
+              window.location.href,
+            ).href
           : "",
       };
       setDatosComprobante(comprobante);
@@ -294,9 +349,12 @@ function FormularioRadicacion({ usuario }) {
       });
       await descargarComprobante(comprobante);
     } catch (error) {
-      const incierto = Boolean(intentoRadicacion.current) && (
-        error.resultadoIncierto || !error.status ||
-        error.status >= 500 || error.status === 409);
+      const incierto =
+        Boolean(intentoRadicacion.current) &&
+        (error.resultadoIncierto ||
+          !error.status ||
+          error.status >= 500 ||
+          error.status === 409);
       setConfirmacionPendiente(Boolean(incierto));
       if (!incierto) intentoRadicacion.current = null;
       setMensaje({
@@ -330,373 +388,450 @@ function FormularioRadicacion({ usuario }) {
               className="radicar-campos"
               disabled={enProceso || confirmacionPendiente}
             >
-            <legend>Datos del radicado</legend>
-            <h2>Formulario de radicación</h2>
-            <SeccionFormulario
-              numero="1"
-              titulo="Clasificación y tipo de recepción"
-              descripcion="Canal de entrada y trámite institucional."
-            >
-              <div className="form-grid-3">
-                <CampoFormulario etiqueta="Tipo de recepción">
-                  <select name="tipo_recepcion" required defaultValue="">
-                    <option value="" disabled>
-                      Selecciona el canal…
-                    </option>
-                    <option value="Digital">Digital</option>
-                    <option value="Fisico">Físico</option>
-                  </select>
-                </CampoFormulario>
-                <CampoFormulario etiqueta="Tipo de trámite">
-                  <select
-                    name="tipo_tramite_id"
-                    required
-                    value={tipoTramiteIdSeleccionado}
-                    onChange={(evento) =>
-                      setTipoTramiteIdSeleccionado(evento.target.value)
-                    }
-                    disabled={catalogoTramites.cargando || !tiposTramite.length}
-                  >
-                    <option value="" disabled>
-                      Selecciona el trámite…
-                    </option>
-                    {tiposTramite.map((tipoTramite) => (
-                      <option key={tipoTramite.id} value={tipoTramite.id}>
-                        {tipoTramite.nombre}
+              <legend>Datos del radicado</legend>
+              <h2>Formulario de radicación</h2>
+              <SeccionFormulario
+                numero="1"
+                titulo="Clasificación y tipo de recepción"
+                descripcion="Canal de entrada y trámite institucional."
+              >
+                <div className="form-grid-3">
+                  <CampoFormulario etiqueta="Tipo de recepción">
+                    <select name="tipo_recepcion" required defaultValue="">
+                      <option value="" disabled>
+                        Selecciona el canal…
                       </option>
-                    ))}
-                  </select>
-                  <small role={catalogoTramites.error ? "alert" : "status"}>{estadoCatalogos.tiposTramite}</small>
-                  {catalogoTramites.pendientes > 0 && <small role="status">
-                    {catalogoTramites.pendientes} {catalogoTramites.pendientes === 1 ? "trámite pendiente" : "trámites pendientes"} de configuración de plazo.
-                    {" "}No aparecen en el selector hasta que el administrador configure un término vigente
-                    en Gestión de catálogos (días, tipo de días, fundamento y vigencia).
-                  </small>}
-                  {tiposTramite.some((tipo) => String(tipo.id) === tipoTramiteIdSeleccionado &&
-                    (tipo.requiere_respuesta === 0 || tipo.requiere_respuesta === false)) && (
-                    <small>No requiere respuesta: el destino confirmará su revisión como Enterado, sin plazo de respuesta.</small>
-                  )}
-                </CampoFormulario>
-                <CampoFormulario etiqueta="Clase de comunicación">
-                  <select
-                    name="tipo_comunicacion"
-                    required
-                    value={tipoComunicacion}
-                    onChange={(evento) => {
-                      setTipoComunicacion(evento.target.value);
-                      setDependenciaRemitente("");
-                      setTipoPersona("");
-                    }}
-                  >
-                    <option value="" disabled>
-                      Selecciona la clase…
-                    </option>
-                    <option value="Interna">Interna</option>
-                    <option value="Externa">Externa</option>
-                  </select>
-                </CampoFormulario>
-                {tipoComunicacion === "Interna" && (
-                  <CampoFormulario etiqueta="Dependencia remitente">
+                      <option value="Digital">Digital</option>
+                      <option value="Fisico">Físico</option>
+                    </select>
+                  </CampoFormulario>
+                  <CampoFormulario etiqueta="Tipo de trámite">
                     <select
-                      name="dependencia_remitente_id"
+                      name="tipo_tramite_id"
                       required
-                      value={dependenciaRemitente}
-                      onChange={(evento) => setDependenciaRemitente(evento.target.value)}
-                      disabled={!dependencias.length}
+                      value={tipoTramiteIdSeleccionado}
+                      onChange={(evento) =>
+                        setTipoTramiteIdSeleccionado(evento.target.value)
+                      }
+                      disabled={
+                        catalogoTramites.cargando || !tiposTramite.length
+                      }
                     >
-                      <option value="" disabled>Selecciona la dependencia remitente…</option>
-                      {dependencias.map((dep) => (
-                        <option key={dep.id} value={dep.id}>{dep.nombre}</option>
+                      <option value="" disabled>
+                        Selecciona el trámite…
+                      </option>
+                      {tiposTramite.map((tipoTramite) => (
+                        <option key={tipoTramite.id} value={tipoTramite.id}>
+                          {tipoTramite.nombre}
+                        </option>
                       ))}
                     </select>
-                    <small>{estadoCatalogos.dependencias}</small>
+                    <small role={catalogoTramites.error ? "alert" : "status"}>
+                      {estadoCatalogos.tiposTramite}
+                    </small>
+                    {catalogoTramites.pendientes > 0 && (
+                      <small role="status">
+                        {catalogoTramites.pendientes}{" "}
+                        {catalogoTramites.pendientes === 1
+                          ? "trámite pendiente"
+                          : "trámites pendientes"}{" "}
+                        de configuración de plazo. No aparecen en el selector
+                        hasta que el administrador configure un término vigente
+                        en Gestión de catálogos (días, tipo de días, fundamento
+                        y vigencia).
+                      </small>
+                    )}
+                    {tiposTramite.some(
+                      (tipo) =>
+                        String(tipo.id) === tipoTramiteIdSeleccionado &&
+                        (tipo.requiere_respuesta === 0 ||
+                          tipo.requiere_respuesta === false),
+                    ) && (
+                      <small>
+                        No requiere respuesta: el destino confirmará su revisión
+                        como Enterado, sin plazo de respuesta.
+                      </small>
+                    )}
                   </CampoFormulario>
-                )}
-              </div>
-            </SeccionFormulario>
-
-            <SeccionFormulario
-              numero="2"
-              titulo="Datos del remitente / solicitante"
-              descripcion="Identificación y contacto de quien presenta el documento."
-            >
-              <div className="form-grid-2">
-                {tipoComunicacion === "Externa" && (
-                  <CampoFormulario etiqueta="Tipo de persona">
-                    <select name="remitente_tipo_persona" required value={tipoPersona}
-                      onChange={(evento) => setTipoPersona(evento.target.value)}>
-                      <option value="" disabled>Selecciona el tipo de persona…</option>
-                      <option value="natural">Natural</option>
-                      <option value="juridica">Jurídica</option>
+                  <CampoFormulario etiqueta="Clase de comunicación">
+                    <select
+                      name="tipo_comunicacion"
+                      required
+                      value={tipoComunicacion}
+                      onChange={(evento) => {
+                        setTipoComunicacion(evento.target.value);
+                        setDependenciaRemitente("");
+                        setTipoPersona("");
+                      }}
+                    >
+                      <option value="" disabled>
+                        Selecciona la clase…
+                      </option>
+                      <option value="Interna">Interna</option>
+                      <option value="Externa">Externa</option>
                     </select>
                   </CampoFormulario>
-                )}
-                <CampoFormulario etiqueta="Nombre completo del remitente">
-                  <input
-                    name="remitente_nombre"
-                    maxLength="150"
-                    placeholder="Ej. Juan Pérez González"
-                    required
-                  />
-                </CampoFormulario>
-                <CampoFormulario etiqueta="Cédula / documento">
-                  <input
-                    name="remitente_documento"
-                    maxLength="10"
-                    placeholder="Número de documento"
-                    inputMode="numeric"
-                    onChange={(evento) => {
-                      evento.target.value = evento.target.value
-                        .replace(/\D/g, "")
-                        .slice(0, 10);
-                    }}
-                    required
-                  />
-                </CampoFormulario>
-                <CampoFormulario etiqueta="Teléfono / celular">
-                  <input
-                    name="remitente_telefono"
-                    maxLength="10"
-                    placeholder="Ej. 3101234567"
-                    inputMode="numeric"
-                    onChange={(evento) => {
-                      evento.target.value = evento.target.value
-                        .replace(/\D/g, "")
-                        .slice(0, 10);
-                    }}
-                    required
-                  />
-                </CampoFormulario>
-                <CampoFormulario etiqueta="Correo electrónico" required={tipoComunicacion === "Externa"}>
-                  <input
-                    name="remitente_email"
-                    type="email"
-                    maxLength="150"
-                    required={tipoComunicacion === "Externa"}
-                    placeholder="correo@ejemplo.com"
-                  />
-                </CampoFormulario>
-                <CampoFormulario
-                  etiqueta={esJuridica ? "Razón social" : "Entidad / empresa"}
-                  required={tipoComunicacion !== "Interna"}
-                >
-                  <input
-                    name="remitente_entidad"
-                    maxLength="150"
-                    placeholder="Nombre de la entidad o particular"
-                    required={tipoComunicacion !== "Interna"}
-                    disabled={tipoComunicacion === "Interna"}
-                  />
-                </CampoFormulario>
-                <CampoFormulario etiqueta="NIT de la entidad" required={esJuridica}>
-                  <input
-                    name="remitente_nit"
-                    maxLength="12"
-                    placeholder={esJuridica ? "NIT de la persona jurídica" : "Opcional"}
-                    required={esJuridica}
-                    inputMode="numeric"
-                    onChange={(evento) => {
-                      evento.target.value = evento.target.value
-                        .replace(/\D/g, "")
-                        .slice(0, 12);
-                    }}
-                  />
-                </CampoFormulario>
-              </div>
-            </SeccionFormulario>
+                  {tipoComunicacion === "Interna" && (
+                    <CampoFormulario etiqueta="Dependencia remitente">
+                      <select
+                        name="dependencia_remitente_id"
+                        required
+                        value={dependenciaRemitente}
+                        onChange={(evento) =>
+                          setDependenciaRemitente(evento.target.value)
+                        }
+                        disabled={!dependencias.length}
+                      >
+                        <option value="" disabled>
+                          Selecciona la dependencia remitente…
+                        </option>
+                        {dependencias.map((dep) => (
+                          <option key={dep.id} value={dep.id}>
+                            {dep.nombre}
+                          </option>
+                        ))}
+                      </select>
+                      <small>{estadoCatalogos.dependencias}</small>
+                    </CampoFormulario>
+                  )}
+                </div>
+              </SeccionFormulario>
 
-            <SeccionFormulario
-              numero="3"
-              titulo="Destino y resumen del trámite"
-              descripcion="Dependencia competente, folios, responsable y asunto."
-            >
-              <div className="form-grid-3">
-                <CampoFormulario etiqueta="Dependencia de destino">
-                  <select
-                    name="dependencia_destino_id"
-                    required
-                    value={dependenciaDestino}
-                    onChange={(evento) => setDependenciaDestino(evento.target.value)}
-                    disabled={!dependencias.length}
-                  >
-                    <option value="" disabled>
-                      Selecciona la dependencia…
-                    </option>
-                    <option value="todas">Todas las dependencias</option>
-                    {dependencias.map((dep) => (
-                      <option key={dep.id} value={dep.id}>
-                        {dep.nombre}
-                      </option>
-                    ))}
-                  </select>
-                  <small role="status">{estadoCatalogos.dependencias}</small>
-                </CampoFormulario>
-                {dependenciaDestino === "todas" && requiereRespuestaSeleccionada && (
-                  <CampoFormulario etiqueta="Dependencia responsable del global">
-                    <select
-                      name="dependencia_responsable_id"
+              <SeccionFormulario
+                numero="2"
+                titulo="Datos del remitente / solicitante"
+                descripcion="Identificación y contacto de quien presenta el documento."
+              >
+                <div className="form-grid-2">
+                  {tipoComunicacion === "Externa" && (
+                    <CampoFormulario etiqueta="Tipo de persona">
+                      <select
+                        name="remitente_tipo_persona"
+                        required
+                        value={tipoPersona}
+                        onChange={(evento) =>
+                          setTipoPersona(evento.target.value)
+                        }
+                      >
+                        <option value="" disabled>
+                          Selecciona el tipo de persona…
+                        </option>
+                        <option value="natural">Natural</option>
+                        <option value="juridica">Jurídica</option>
+                      </select>
+                    </CampoFormulario>
+                  )}
+                  <CampoFormulario etiqueta="Nombre completo del remitente">
+                    <input
+                      name="remitente_nombre"
+                      maxLength="150"
+                      placeholder="Ej. Juan Pérez González"
                       required
-                      value={dependenciaResponsable}
-                      onChange={(evento) => setDependenciaResponsable(evento.target.value)}
+                    />
+                  </CampoFormulario>
+                  <CampoFormulario etiqueta="Cédula / documento">
+                    <input
+                      name="remitente_documento"
+                      maxLength="10"
+                      placeholder="Número de documento"
+                      inputMode="numeric"
+                      onChange={(evento) => {
+                        evento.target.value = evento.target.value
+                          .replace(/\D/g, "")
+                          .slice(0, 10);
+                      }}
+                      required
+                    />
+                  </CampoFormulario>
+                  <CampoFormulario etiqueta="Teléfono / celular">
+                    <input
+                      name="remitente_telefono"
+                      maxLength="10"
+                      placeholder="Ej. 3101234567"
+                      inputMode="numeric"
+                      onChange={(evento) => {
+                        evento.target.value = evento.target.value
+                          .replace(/\D/g, "")
+                          .slice(0, 10);
+                      }}
+                      required
+                    />
+                  </CampoFormulario>
+                  <CampoFormulario
+                    etiqueta="Correo electrónico"
+                    required={tipoComunicacion === "Externa"}
+                  >
+                    <input
+                      name="remitente_email"
+                      type="email"
+                      maxLength="150"
+                      required={tipoComunicacion === "Externa"}
+                      placeholder="correo@ejemplo.com"
+                    />
+                  </CampoFormulario>
+                  <CampoFormulario
+                    etiqueta={esJuridica ? "Razón social" : "Entidad / empresa"}
+                    required={tipoComunicacion !== "Interna"}
+                  >
+                    <input
+                      name="remitente_entidad"
+                      maxLength="150"
+                      placeholder="Nombre de la entidad o particular"
+                      required={tipoComunicacion !== "Interna"}
+                      disabled={tipoComunicacion === "Interna"}
+                    />
+                  </CampoFormulario>
+                  <CampoFormulario
+                    etiqueta="NIT de la entidad"
+                    required={esJuridica}
+                  >
+                    <input
+                      name="remitente_nit"
+                      maxLength="12"
+                      placeholder={
+                        esJuridica ? "NIT de la persona jurídica" : "Opcional"
+                      }
+                      required={esJuridica}
+                      inputMode="numeric"
+                      onChange={(evento) => {
+                        evento.target.value = evento.target.value
+                          .replace(/\D/g, "")
+                          .slice(0, 12);
+                      }}
+                    />
+                  </CampoFormulario>
+                </div>
+              </SeccionFormulario>
+
+              <SeccionFormulario
+                numero="3"
+                titulo="Destino y resumen del trámite"
+                descripcion="Dependencia competente, folios, responsable y asunto."
+              >
+                <div className="form-grid-3">
+                  <CampoFormulario etiqueta="Dependencia de destino">
+                    <select
+                      name="dependencia_destino_id"
+                      required
+                      value={dependenciaDestino}
+                      onChange={(evento) =>
+                        setDependenciaDestino(evento.target.value)
+                      }
                       disabled={!dependencias.length}
                     >
                       <option value="" disabled>
-                         Selecciona quién responderá…
+                        Selecciona la dependencia…
                       </option>
+                      <option value="todas">Todas las dependencias</option>
                       {dependencias.map((dep) => (
                         <option key={dep.id} value={dep.id}>
                           {dep.nombre}
                         </option>
                       ))}
                     </select>
-                    <small>
-                       Solo esta dependencia podrá registrar la respuesta institucional,
-                       sea una comunicación interna o externa. Ventanilla o Administrador
-                       podrán corregirla antes de responder.
+                    <small role="status">{estadoCatalogos.dependencias}</small>
+                  </CampoFormulario>
+                  {dependenciaDestino === "todas" &&
+                    requiereRespuestaSeleccionada && (
+                      <CampoFormulario etiqueta="Dependencia responsable del global">
+                        <select
+                          name="dependencia_responsable_id"
+                          required
+                          value={dependenciaResponsable}
+                          onChange={(evento) =>
+                            setDependenciaResponsable(evento.target.value)
+                          }
+                          disabled={!dependencias.length}
+                        >
+                          <option value="" disabled>
+                            Selecciona quién responderá…
+                          </option>
+                          {dependencias.map((dep) => (
+                            <option key={dep.id} value={dep.id}>
+                              {dep.nombre}
+                            </option>
+                          ))}
+                        </select>
+                        <small>
+                          Solo esta dependencia podrá registrar la respuesta
+                          institucional, sea una comunicación interna o externa.
+                          Ventanilla o Administrador podrán corregirla antes de
+                          responder.
+                        </small>
+                      </CampoFormulario>
+                    )}
+                  <CampoFormulario etiqueta="Número de folios">
+                    <input
+                      type="number"
+                      name="numero_folios"
+                      min="1"
+                      defaultValue="1"
+                      required
+                    />
+                  </CampoFormulario>
+                  <CampoFormulario etiqueta="Funcionario / quién registra">
+                    <input
+                      id="funcionario-registra"
+                      type="text"
+                      value={usuario.nombre}
+                      readOnly
+                    />
+                    <small role="status">
+                      Sesión iniciada como {usuario.nombre}. Responsable
+                      automático.
                     </small>
                   </CampoFormulario>
-                )}
-                <CampoFormulario etiqueta="Número de folios">
-                  <input
-                    type="number"
-                    name="numero_folios"
-                    min="1"
-                    defaultValue="1"
-                    required
-                  />
-                </CampoFormulario>
-                <CampoFormulario etiqueta="Funcionario / quién registra">
-                  <input type="text" value={usuario.nombre} readOnly />
-                  <small role="status">
-                    Sesión iniciada como {usuario.nombre}. Responsable automático.
-                  </small>
-                </CampoFormulario>
-                <CampoFormulario
-                  className="col-span-full"
-                  etiqueta="Asunto / resumen del documento"
-                >
-                  <textarea
-                    name="asunto_documento"
-                    rows="4"
-                    maxLength="5000"
-                    onChange={(evento) =>
-                      setLongitudAsunto(evento.target.value.length)
-                    }
-                    placeholder="Describe el asunto o motivo de la radicación…"
-                    required
-                  />
-                  <small>{longitudAsunto} caracteres</small>
-                </CampoFormulario>
-              </div>
-            </SeccionFormulario>
+                  <CampoFormulario
+                    className="col-span-full"
+                    etiqueta="Asunto / resumen del documento"
+                  >
+                    <textarea
+                      name="asunto_documento"
+                      rows="4"
+                      maxLength="5000"
+                      onChange={(evento) =>
+                        setLongitudAsunto(evento.target.value.length)
+                      }
+                      placeholder="Describe el asunto o motivo de la radicación…"
+                      required
+                    />
+                    <small>{longitudAsunto} caracteres</small>
+                  </CampoFormulario>
+                </div>
+              </SeccionFormulario>
 
-            <SeccionFormulario
-              numero="4"
-              titulo="Soporte documental"
-              descripcion="Adjunta hasta 5 documentos PDF (máx. 10 MB cada uno)."
-            >
-              <div
-                className={`upload-field${errorArchivos ? " upload-field--invalid" : ""}${archivosSeleccionados.length ? " upload-field--has-files" : ""}${arrastreActivo ? " upload-field--drag-active" : ""}`}
-                onDragEnter={(evento) => {
-                  evento.preventDefault();
-                  setArrastreActivo(true);
-                }}
-                onDragOver={(evento) => {
-                  evento.preventDefault();
-                  evento.dataTransfer.dropEffect = "copy";
-                }}
-                onDragLeave={(evento) => {
-                  if (evento.currentTarget === evento.target) setArrastreActivo(false);
-                }}
-                onDrop={(evento) => {
-                  evento.preventDefault();
-                  setArrastreActivo(false);
-                  aceptarArchivos(evento.dataTransfer.files);
-                }}
+              <SeccionFormulario
+                numero="4"
+                titulo="Soporte documental"
+                descripcion="Adjunta hasta 5 documentos PDF (máx. 10 MB cada uno)."
               >
-                <div className="upload-field__surface">
-                  <span className="upload-field__icon" aria-hidden="true">PDF</span>
-                  <p className="upload-field__title">Adjunta tus documentos de soporte</p>
-                  <p id="ayuda-archivos" className="upload-field__hint">
-                    Hasta 5 archivos PDF · Máximo 10 MB por archivo
-                  </p>
-                  <div className="upload-field__actions">
-                    <label
-                      className="upload-field__button"
-                      htmlFor="archivo-soporte"
-                      role="button"
-                      tabIndex="0"
-                      onKeyDown={(evento) => {
-                        if (evento.key === "Enter" || evento.key === " ") {
-                          evento.preventDefault();
-                          selectorArchivo.current?.click();
-                        }
-                      }}
-                    >
-                      Seleccionar archivos PDF
-                    </label>
-                    <span className="upload-field__drop-hint">o arrástralos aquí</span>
-                  </div>
-                <input
-                  id="archivo-soporte"
-                  name="archivos"
-                  ref={selectorArchivo}
-                  type="file"
-                  accept="application/pdf,.pdf"
-                  aria-label="Documentos PDF de soporte"
-                  aria-invalid={Boolean(errorArchivos)}
-                  aria-describedby={["ayuda-archivos", errorArchivos ? "error-archivos" : ""].filter(Boolean).join(" ")}
-                  multiple
-                  className="upload-field__input"
-                  onChange={(evento) => aceptarArchivos(evento.target.files)}
-                />
-                <p className="upload-field__instruction">
-                  Selecciona o arrastra hasta 5 archivos PDF
-                </p>
-                {archivosSeleccionados.length > 0 && (
-                  <p className="upload-field__counter" role="status" aria-live="polite">
-                    {archivosSeleccionados.length} de 5 archivos seleccionados
-                  </p>
-                )}
-                {errorArchivos && (
-                  <div id="error-archivos">
-                    <MensajeEstado tono="error">{errorArchivos}</MensajeEstado>
-                    {detalleErrorArchivos && (
-                      <p className="upload-field__error-detail" role="status" aria-live="polite">
-                        {detalleErrorArchivos}
+                <div
+                  className={`upload-field${errorArchivos ? " upload-field--invalid" : ""}${archivosSeleccionados.length ? " upload-field--has-files" : ""}${arrastreActivo ? " upload-field--drag-active" : ""}`}
+                  onDragEnter={(evento) => {
+                    evento.preventDefault();
+                    setArrastreActivo(true);
+                  }}
+                  onDragOver={(evento) => {
+                    evento.preventDefault();
+                    evento.dataTransfer.dropEffect = "copy";
+                  }}
+                  onDragLeave={(evento) => {
+                    if (evento.currentTarget === evento.target)
+                      setArrastreActivo(false);
+                  }}
+                  onDrop={(evento) => {
+                    evento.preventDefault();
+                    setArrastreActivo(false);
+                    aceptarArchivos(evento.dataTransfer.files);
+                  }}
+                >
+                  <div className="upload-field__surface">
+                    <span className="upload-field__icon" aria-hidden="true">
+                      PDF
+                    </span>
+                    <p className="upload-field__title">
+                      Adjunta tus documentos de soporte
+                    </p>
+                    <p id="ayuda-archivos" className="upload-field__hint">
+                      Hasta 5 archivos PDF · Máximo 10 MB por archivo
+                    </p>
+                    <div className="upload-field__actions">
+                      <label
+                        className="upload-field__button"
+                        htmlFor="archivo-soporte"
+                        role="button"
+                        tabIndex="0"
+                        onKeyDown={(evento) => {
+                          if (evento.key === "Enter" || evento.key === " ") {
+                            evento.preventDefault();
+                            selectorArchivo.current?.click();
+                          }
+                        }}
+                      >
+                        Seleccionar archivos PDF
+                      </label>
+                      <span className="upload-field__drop-hint">
+                        o arrástralos aquí
+                      </span>
+                    </div>
+                    <input
+                      id="archivo-soporte"
+                      name="archivos"
+                      ref={selectorArchivo}
+                      type="file"
+                      accept="application/pdf,.pdf"
+                      aria-label="Documentos PDF de soporte"
+                      aria-invalid={Boolean(errorArchivos)}
+                      aria-describedby={[
+                        "ayuda-archivos",
+                        errorArchivos ? "error-archivos" : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" ")}
+                      multiple
+                      className="upload-field__input"
+                      onChange={(evento) =>
+                        aceptarArchivos(evento.target.files)
+                      }
+                    />
+                    <p className="upload-field__instruction">
+                      Selecciona o arrastra hasta 5 archivos PDF
+                    </p>
+                    {archivosSeleccionados.length > 0 && (
+                      <p
+                        className="upload-field__counter"
+                        role="status"
+                        aria-live="polite"
+                      >
+                        {archivosSeleccionados.length} de 5 archivos
+                        seleccionados
                       </p>
                     )}
+                    {errorArchivos && (
+                      <div id="error-archivos">
+                        <MensajeEstado tono="error">
+                          {errorArchivos}
+                        </MensajeEstado>
+                        {detalleErrorArchivos && (
+                          <p
+                            className="upload-field__error-detail"
+                            role="status"
+                            aria-live="polite"
+                          >
+                            {detalleErrorArchivos}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                    {archivosSeleccionados.length > 0 && (
+                      <ul aria-label="Archivos de radicación seleccionados">
+                        {archivosSeleccionados.map((archivo, indice) => (
+                          <li key={`${archivo.name}-${archivo.lastModified}`}>
+                            <span>
+                              {archivo.name} (
+                              {(archivo.size / 1024 / 1024).toFixed(2)} MB)
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setArchivosSeleccionados((actuales) =>
+                                  actuales.filter(
+                                    (_, posicion) => posicion !== indice,
+                                  ),
+                                );
+                                if (selectorArchivo.current)
+                                  selectorArchivo.current.value = "";
+                              }}
+                            >
+                              Quitar
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
-                )}
-                {archivosSeleccionados.length > 0 && (
-                  <ul aria-label="Archivos de radicación seleccionados">
-                    {archivosSeleccionados.map((archivo, indice) => (
-                      <li key={`${archivo.name}-${archivo.lastModified}`}>
-                        <span>
-                          {archivo.name} (
-                          {(archivo.size / 1024 / 1024).toFixed(2)} MB)
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setArchivosSeleccionados((actuales) =>
-                              actuales.filter(
-                                (_, posicion) => posicion !== indice,
-                              ),
-                            );
-                            if (selectorArchivo.current)
-                              selectorArchivo.current.value = "";
-                          }}
-                        >
-                          Quitar
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
                 </div>
-              </div>
-            </SeccionFormulario>
+              </SeccionFormulario>
             </fieldset>
             <button
               className="radicar-submit"
@@ -706,28 +841,32 @@ function FormularioRadicacion({ usuario }) {
               {generandoComprobante
                 ? "Preparando comprobante…"
                 : enProceso
-                ? "Guardando radicado…"
-                : confirmacionPendiente
-                  ? "Reintentar confirmación"
-                  : "Generar radicado y registrar"}
+                  ? "Guardando radicado…"
+                  : confirmacionPendiente
+                    ? "Reintentar confirmación"
+                    : "Generar radicado y registrar"}
             </button>
             {confirmacionPendiente && (
               <p role="alert">
-                No se confirmó el resultado. Conservamos los datos y PDFs originales.
-                Reintenta la confirmación antes de crear otro radicado.
-                No recargues ni cierres esta pantalla: el intento se conserva solo en memoria.
-                Si ya saliste, comprueba primero el registro en Consulta antes de volver a radicar.
+                No se confirmó el resultado. Conservamos los datos y PDFs
+                originales. Reintenta la confirmación antes de crear otro
+                radicado. No recargues ni cierres esta pantalla: el intento se
+                conserva solo en memoria. Si ya saliste, comprueba primero el
+                registro en Consulta antes de volver a radicar.
               </p>
             )}
             <MensajeEstado tono={mensaje.tono}>{mensaje.texto}</MensajeEstado>
-            {generandoComprobante && <p role="status">Generando comprobante…</p>}
+            {generandoComprobante && (
+              <p role="status">Generando comprobante…</p>
+            )}
             {errorComprobante && datosComprobante && (
               <div>
                 <p className="auth-message" data-state="error" role="alert">
-                  El radicado {datosComprobante.numero_radicado} ya está guardado,
-                  pero no se pudo generar o iniciar la descarga del comprobante.{" "}
-                  {errorComprobante} No vuelvas a registrar este documento.
-                  Puedes reintentar el comprobante o recuperarlo desde Consultar radicados.
+                  El radicado {datosComprobante.numero_radicado} ya está
+                  guardado, pero no se pudo generar o iniciar la descarga del
+                  comprobante. {errorComprobante} No vuelvas a registrar este
+                  documento. Puedes reintentar el comprobante o recuperarlo
+                  desde Consultar radicados.
                 </p>
                 <button
                   type="button"

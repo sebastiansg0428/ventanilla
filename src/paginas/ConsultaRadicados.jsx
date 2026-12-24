@@ -2395,6 +2395,7 @@ function VistaConsultaRadicados({ usuario }) {
                                 <label className="seguimiento-global__responsable">
                                   Dependencia responsable
                                   <select
+                                    name={`dependencia_responsable_${radicado.numero_radicado}`}
                                     value={radicado.dependencia_responsable_id || ""}
                                     onChange={(evento) => corregirDependenciaResponsable(radicado, evento.target.value)}
                                   >
