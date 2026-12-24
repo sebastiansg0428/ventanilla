@@ -73,3 +73,4 @@ tarea documental independiente.
 | FE-094 | [Búsqueda por dependencia y paginación compacta de alertas](094-busqueda-dependencias-y-paginacion-alertas.md) | completed | Relacionada con FEAT-CONSULTA |
 | FE-095 | [Rediseño visual de la pantalla de inicio de sesión](095-redisenio-inicio-sesion.md) | completed | Sustituye la apariencia conservada por la 049 |
 | FE-096 | [Rediseño visual de la pantalla de radicación](096-redisenio-radicacion.md) | completed | Sustituye la apariencia conservada por la 050 |
+| FE-097 | [Rediseño visual de la consulta para Ventanilla y Administrador](097-redisenio-consulta-operativa.md) | completed | Sustituye la apariencia fijada por la 041 |

@@ -1,4 +1,5 @@
 import {
+  Fragment,
   memo,
   useCallback,
   useEffect,
@@ -124,6 +125,12 @@ const puedeVerRespuestaGlobal = (radicado, usuario) =>
   !esGlobalConRespuesta(radicado) ||
   ["administrador", "ventanilla"].includes(usuario.rol) ||
   Number(usuario.dependencia_id) === Number(radicado.dependencia_responsable_id);
+const destinoRadicado = (radicado) =>
+  esGlobal(radicado) ? "Todas las dependencias" : radicado.dependencia_destino;
+const CLASES_FILA_PLAZO = {
+  vencido: "fila-plazo fila-plazo--vencido",
+  alerta: "fila-plazo fila-plazo--por-vencer",
+};
 const estadoRespuestaRadicado = (radicado) =>
   radicado.global_agrupado
     ? radicado.resumen_global?.estado_global || radicado.estado
@@ -378,6 +385,102 @@ function PanelConsulta({ habilitado, id, actual, children }) {
   );
 }
 
+// La bandeja operativa reúne búsqueda, tabla y paginación en una sola hoja.
+function HojaConsulta({ habilitada, titulo, children }) {
+  if (!habilitada) return <>{children}</>;
+  return (
+    <section className="consulta-hoja" aria-labelledby="tabla-radicados-titulo">
+      <h2 id="tabla-radicados-titulo">{titulo}</h2>
+      {children}
+    </section>
+  );
+}
+
+function PanelSeguimientoGlobal({ id, radicado, dependencias, alCorregirResponsable }) {
+  const esResponsable = (asignacion) =>
+    Number(asignacion.dependencia_id) === Number(radicado.dependencia_responsable_id);
+  // La responsable va primero; las demás conservan el orden del servidor.
+  const asignaciones = [...(radicado.asignaciones || [])].sort(
+    (a, b) => Number(esResponsable(b)) - Number(esResponsable(a)),
+  );
+  return (
+    <div
+      id={id}
+      className="seguimiento-global"
+      role="group"
+      aria-label={`Seguimiento por dependencia de ${radicado.numero_radicado}`}
+    >
+      <div className="seguimiento-global__cabecera">
+        <div>
+          {esGlobalConRespuesta(radicado) ? (
+            <>
+              <p className="seguimiento-global__estado">
+                Flujo: {radicado.resumen_global?.estado_global || (radicado.respuesta_disponible ? "Respondido" : "Pendiente")}
+                {radicado.resumen_global?.respuesta_disponible || radicado.respuesta_disponible ? " · respuesta registrada" : " · sin respuesta"}
+              </p>
+              <div
+                className="seguimiento-global__resumen"
+                aria-label="Resumen numérico de dependencias"
+              >
+                <span className="seguimiento-global__contador seguimiento-global__contador--respondidas">
+                  <strong>Respondidas:</strong>{" "}{Number(radicado.resumen_global?.respondidas || 0)}
+                </span>
+                <span className="seguimiento-global__contador seguimiento-global__contador--enteradas">
+                  <strong>Enteradas:</strong>{" "}{Number(radicado.resumen_global?.enteradas || 0)}
+                </span>
+                <span className="seguimiento-global__contador seguimiento-global__contador--recibidas">
+                  <strong>Recibidas:</strong>{" "}{Number(radicado.resumen_global?.recibidas || 0)}
+                </span>
+                {Number(radicado.resumen_global?.en_tramite || 0) > 0 && (
+                  <span className="seguimiento-global__contador">
+                    <strong>En trámite:</strong>{" "}{Number(radicado.resumen_global.en_tramite)}
+                  </span>
+                )}
+                {Number(radicado.resumen_global?.pendientes || 0) > 0 && (
+                  <span className="seguimiento-global__contador">
+                    <strong>Pendientes:</strong>{" "}{Number(radicado.resumen_global.pendientes)}
+                  </span>
+                )}
+              </div>
+            </>
+          ) : (
+            <p className="seguimiento-global__estado">
+              Enteradas: {radicado.resumen_global?.progreso || "0 / 0"}
+            </p>
+          )}
+        </div>
+        {esGlobalConRespuesta(radicado) && !radicado.respuesta_disponible && (
+          <label className="seguimiento-global__responsable">
+            Dependencia responsable
+            <select
+              name={`dependencia_responsable_${radicado.numero_radicado}`}
+              value={radicado.dependencia_responsable_id || ""}
+              onChange={(evento) => alCorregirResponsable(radicado, evento.target.value)}
+            >
+              {dependencias.map((dep) => <option key={dep.id} value={dep.id}>{dep.nombre}</option>)}
+            </select>
+          </label>
+        )}
+      </div>
+      <ul className="seguimiento-global__lista">
+        {asignaciones.map((asignacion) => (
+          <li key={asignacion.radicado_dependencia_id}>
+            <span>{asignacion.dependencia_nombre}</span>
+            {esResponsable(asignacion) && (
+              <strong className="seguimiento-global__responsable-badge">
+                Responsable
+              </strong>
+            )}
+            <span className={`seguimiento-estado seguimiento-estado--${normalizarTexto(asignacion.estado).replace(/\s+/g, "-")}`}>
+              {asignacion.estado}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 const BuscadorRadicados = memo(function BuscadorRadicados({
   dependencias,
   puedeBuscarDependencia,
@@ -577,6 +680,8 @@ function VistaConsultaRadicados({ usuario }) {
   const [mensajeError, setMensajeError] = useState("");
   const [guardandoEstados, setGuardandoEstados] = useState({});
   const [erroresEstado, setErroresEstado] = useState({});
+  // Se guarda aquí para que el panel siga abierto cuando se recarga la tabla.
+  const [seguimientosAbiertos, setSeguimientosAbiertos] = useState({});
   const estadosEnProceso = useRef(new Set());
   const cierresInformativosEnProceso = useRef(new Set());
   const [dependenciaAlertas, setDependenciaAlertas] = useState("");
@@ -1905,6 +2010,89 @@ function VistaConsultaRadicados({ usuario }) {
     /pdf|cifrado|protegido|archivo|10 mb/i.test(errorEnvioRespuesta),
   );
 
+  const tituloListado =
+    indicadorConsulta === "total"
+      ? "Listado de documentos recibidos"
+      : `Radicados: ${ETIQUETAS_INDICADOR[indicadorConsulta]}`;
+  const filtrosActivosResumen = (
+    <div className="filtros-activos-resumen" aria-live="polite">
+      {filtrosActivos.length ? (
+        <ul
+          className="filtros-activos-lista"
+          aria-label="Filtros activos"
+        >
+          {filtrosActivos.map((filtro) => (
+            <li key={filtro.key}>
+              <button
+                type="button"
+                className="filtro-badge"
+                onClick={filtro.onRemove}
+                aria-label={`Quitar filtro ${filtro.label}`}
+              >
+                <span>{filtro.label}</span>
+                <strong aria-hidden="true">×</strong>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+
+  function alternarSeguimiento(numero) {
+    setSeguimientosAbiertos((actual) => ({ ...actual, [numero]: !actual[numero] }));
+  }
+
+  function accionesRespuesta(radicado) {
+    const claseAccion = `generar-comprobante${esDependencia ? "" : " accion-principal"}`;
+    return (
+      <>
+        {usuario.rol !== "ventanilla" &&
+          (!esGlobalConRespuesta(radicado) ||
+            (usuario.rol === "funcionario" &&
+              Number(usuario.dependencia_id) ===
+                Number(radicado.dependencia_responsable_id))) &&
+          !(
+            usuario.rol === "administrador" &&
+            String(radicado.tipo_comunicacion)
+              .trim()
+              .toLowerCase() === "interna" &&
+            !radicado.destino_todas_dependencias
+          ) &&
+          requiereRespuesta(radicado) &&
+          !esFinal(radicado) && (
+            <button
+              type="button"
+              className={claseAccion}
+              onClick={() =>
+                abrirFormularioRespuesta(radicado)
+              }
+            >
+              Responder
+            </button>
+          )}
+        {usuario.rol === "funcionario" &&
+          usuario.dependencia_id === radicado.dependencia_remitente_id &&
+          radicado.respuesta_interna_pendiente && (
+          <small role="status">
+            Nueva respuesta interna sin abrir
+          </small>
+        )}
+        {["Respondido", "Entregado"].includes(
+          estadoRespuestaRadicado(radicado),
+        ) && puedeVerRespuestaGlobal(radicado, usuario) && (
+          <button
+            type="button"
+            className={claseAccion}
+            onClick={() => consultarRespuesta(radicado)}
+          >
+            Ver respuesta
+          </button>
+        )}
+      </>
+    );
+  }
+
   return (
     <div
       className={`page-consult app-page ${esDependencia ? "consulta-dependencia" : "consulta-ventanilla"}`}
@@ -1989,14 +2177,8 @@ function VistaConsultaRadicados({ usuario }) {
         )}
         {!esDependencia && (
           <header className="consulta-intro consulta-intro--operativa">
-            <p className="consulta-antetitulo">
-              Gestión documental · Ventanilla Única
-            </p>
             <h1>Consultar radicados</h1>
-            <p>
-              Recibe documentos, organiza la bandeja y da seguimiento a cada
-              actuación.
-            </p>
+            <a href="index.html">Registrar nuevo radicado</a>
           </header>
         )}
         <PanelConsulta
@@ -2004,24 +2186,11 @@ function VistaConsultaRadicados({ usuario }) {
           id="radicados"
           actual={pestanaConsulta}
         >
-          <div className="consult-heading">
-            {esDependencia ? (
-              <h2>
-                {indicadorConsulta === "total"
-                  ? "Listado de documentos recibidos"
-                  : `Radicados: ${ETIQUETAS_INDICADOR[indicadorConsulta]}`}
-              </h2>
-            ) : (
-              <h1>
-                {indicadorConsulta === "total"
-                  ? "Listado de documentos recibidos"
-                  : `Radicados: ${ETIQUETAS_INDICADOR[indicadorConsulta]}`}
-              </h1>
-            )}
-            {usuario.rol !== "funcionario" && (
-              <a href="index.html">← Registrar nuevo radicado</a>
-            )}
-          </div>
+          {esDependencia && (
+            <div className="consult-heading">
+              <h2>{tituloListado}</h2>
+            </div>
+          )}
 
           {!esDependencia && (
             <BandejaTraslados
@@ -2052,18 +2221,21 @@ function VistaConsultaRadicados({ usuario }) {
 
           <section
             className="consulta-bloque consulta-bloque--indicadores"
-            aria-labelledby="indicadores-titulo"
+            aria-labelledby={esDependencia ? "indicadores-titulo" : undefined}
+            aria-label={esDependencia ? undefined : "Indicadores principales"}
           >
-            <div className="consulta-seccion-heading">
-              <div>
-                <p className="consulta-seccion-kicker">Resumen de la bandeja</p>
-                <h3 id="indicadores-titulo">Indicadores principales</h3>
+            {esDependencia && (
+              <div className="consulta-seccion-heading">
+                <div>
+                  <p className="consulta-seccion-kicker">Resumen de la bandeja</p>
+                  <h3 id="indicadores-titulo">Indicadores principales</h3>
+                </div>
+                <p>
+                  Consulta rápidamente el volumen y los casos que requieren
+                  atención.
+                </p>
               </div>
-              <p>
-                Consulta rápidamente el volumen y los casos que requieren
-                atención.
-              </p>
-            </div>
+            )}
             <div className="dashboard-cards" aria-label="Resumen y filtros">
               <button
                 className={`dashboard-card dashboard-card--total ${!hayFiltrosActivos ? "filtro-activo" : ""}`}
@@ -2105,66 +2277,36 @@ function VistaConsultaRadicados({ usuario }) {
                 <small>Activar o quitar filtro de hoy</small>
               </button>
               {!esDependencia && (
-                <label className="dashboard-card">
-                  <span>Tipo de comunicación</span>
-                  <select
-                    id="filtro-tipo-comunicacion"
-                    name="filtro_tipo_comunicacion"
-                    value={filtroComunicacion}
-                    onChange={(evento) =>
-                      setFiltroComunicacion(evento.target.value)
-                    }
-                    disabled={cargando}
-                  >
-                    <option value="">Todos</option>
-                    <option value="interna">Interna</option>
-                    <option value="externa">Externa</option>
-                  </select>
-                </label>
+                <a className="consulta-ir-alertas" href="#seccion-alertas">
+                  Ver alertas por dependencia
+                </a>
               )}
             </div>
           </section>
-          <div className="filtros-activos-resumen" aria-live="polite">
-            {filtrosActivos.length ? (
-              <ul
-                className="filtros-activos-lista"
-                aria-label="Filtros activos"
-              >
-                {filtrosActivos.map((filtro) => (
-                  <li key={filtro.key}>
-                    <button
-                      type="button"
-                      className="filtro-badge"
-                      onClick={filtro.onRemove}
-                      aria-label={`Quitar filtro ${filtro.label}`}
-                    >
-                      <span>{filtro.label}</span>
-                      <strong aria-hidden="true">×</strong>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              !esDependencia && <p>Sin filtros activos.</p>
-            )}
-          </div>
+          {esDependencia && filtrosActivosResumen}
 
+          <HojaConsulta habilitada={!esDependencia} titulo={tituloListado}>
           <section
             className="consult-filters"
-            aria-labelledby="filtros-radicados-titulo"
+            aria-labelledby={
+              esDependencia ? "filtros-radicados-titulo" : undefined
+            }
+            aria-label={esDependencia ? undefined : "Buscar y filtrar"}
           >
-            <div className="consulta-seccion-heading">
-              <div>
-                <p className="consulta-seccion-kicker">
-                  Consulta de la bandeja
+            {esDependencia && (
+              <div className="consulta-seccion-heading">
+                <div>
+                  <p className="consulta-seccion-kicker">
+                    Consulta de la bandeja
+                  </p>
+                  <h3 id="filtros-radicados-titulo">Buscar y filtrar</h3>
+                </div>
+                <p>
+                  Busca por radicado, dependencia, documento o remitente y
+                  combina la búsqueda con el tipo de comunicación.
                 </p>
-                <h3 id="filtros-radicados-titulo">Buscar y filtrar</h3>
               </div>
-              <p>
-                Busca por radicado, dependencia, documento o remitente y
-                combina la búsqueda con el tipo de comunicación.
-              </p>
-            </div>
+            )}
             <label htmlFor="busqueda-radicados">Buscar radicados</label>
             <BuscadorRadicados
               key={reinicioBusqueda}
@@ -2190,34 +2332,34 @@ function VistaConsultaRadicados({ usuario }) {
                   <option value="asignados">Asignados / seguimiento</option>
                 </select>
                 <small id="alcance-busqueda-ayuda">
-                  {cargando
-                    ? "Actualizando este alcance…"
-                    : `Aplicado: ${ETIQUETAS_ALCANCE_DEPENDENCIA[alcanceAplicado]}`}
+                  {alcanceBusqueda === "todos"
+                    ? ""
+                    : cargando
+                      ? "Actualizando este alcance…"
+                      : `Aplicado: ${ETIQUETAS_ALCANCE_DEPENDENCIA[alcanceAplicado]}`}
                 </small>
               </div>
             )}
-            {esDependencia && (
-              <label
-                className="consulta-tipo"
-                htmlFor="filtro-tipo-comunicacion"
+            <label
+              className="consulta-tipo"
+              htmlFor="filtro-tipo-comunicacion"
+            >
+              Tipo de comunicación
+              <select
+                id="filtro-tipo-comunicacion"
+                name="filtro_tipo_comunicacion"
+                value={filtroComunicacion}
+                onChange={(evento) =>
+                  setFiltroComunicacion(evento.target.value)
+                }
+                disabled={cargando}
               >
-                Tipo de comunicación
-                <select
-                  id="filtro-tipo-comunicacion"
-                  name="filtro_tipo_comunicacion"
-                  value={filtroComunicacion}
-                  onChange={(evento) =>
-                    setFiltroComunicacion(evento.target.value)
-                  }
-                  disabled={cargando}
-                >
-                  <option value="">Todos</option>
-                  <option value="interna">Interna</option>
-                  <option value="externa">Externa</option>
-                </select>
-              </label>
-            )}
-            <div>
+                <option value="">Todos</option>
+                <option value="interna">Interna</option>
+                <option value="externa">Externa</option>
+              </select>
+            </label>
+            <div className="consulta-estado">
               <p
                 role="status"
                 aria-label="Estado de la consulta de radicados"
@@ -2231,9 +2373,7 @@ function VistaConsultaRadicados({ usuario }) {
                       ? "Escribe y presiona Buscar para aplicar el texto."
                       : `Mostrando ${radicadosVisibles.length} de ${paginacion.total}. ${hayFiltrosActivos ? "Hay filtros activos." : "Sin filtros activos."}`}
               </p>
-              {!esDependencia && !cargando && !mensajeError && (
-                <p>{paginacion.total} registros coinciden con los filtros.</p>
-              )}
+              {!esDependencia && filtrosActivosResumen}
               <button
                 type="button"
                 onClick={limpiarFiltros}
@@ -2254,18 +2394,22 @@ function VistaConsultaRadicados({ usuario }) {
 
           <section
             className="table-card"
-            aria-labelledby="tabla-radicados-titulo"
+            aria-labelledby={
+              esDependencia ? "tabla-radicados-titulo" : undefined
+            }
           >
-            <div className="consulta-seccion-heading consulta-seccion-heading--tabla">
-              <div>
-                <p className="consulta-seccion-kicker">Resultados</p>
-                <h3 id="tabla-radicados-titulo">Radicados de la bandeja</h3>
+            {esDependencia && (
+              <div className="consulta-seccion-heading consulta-seccion-heading--tabla">
+                <div>
+                  <p className="consulta-seccion-kicker">Resultados</p>
+                  <h3 id="tabla-radicados-titulo">Radicados de la bandeja</h3>
+                </div>
+                <p>
+                  Revisa el estado, el semáforo y las acciones disponibles para
+                  cada registro.
+                </p>
               </div>
-              <p>
-                Revisa el estado, el semáforo y las acciones disponibles para
-                cada registro.
-              </p>
-            </div>
+            )}
             <p className="tabla-ayuda">
               En pantallas intermedias, desplaza la tabla para ver todas las
               columnas.
@@ -2319,20 +2463,42 @@ function VistaConsultaRadicados({ usuario }) {
                     </tr>
                   ) : radicadosVisibles.length === 0 ? (
                     <tr>
-                      <td colSpan="6">No se encontraron registros.</td>
+                      <td colSpan="6">
+                        No se encontraron registros.
+                        {!esDependencia &&
+                          hayFiltrosActivos &&
+                          " Quita un filtro o cambia la búsqueda."}
+                      </td>
                     </tr>
                   ) : (
-                    radicadosVisibles.map((radicado) => (
-                      <tr
-                        role="row"
+                    radicadosVisibles.map((radicado) => {
+                      const seguimientoAbierto = Boolean(
+                        radicado.global_agrupado &&
+                          seguimientosAbiertos[radicado.numero_radicado],
+                      );
+                      const idSeguimiento = `seguimiento-${String(radicado.numero_radicado).replace(/[^A-Za-z0-9_-]/g, "-")}`;
+                      const clasePlazo = esDependencia
+                        ? ""
+                        : CLASES_FILA_PLAZO[radicado.semaforo?.nivel] || "";
+                      return (
+                      <Fragment
                         key={`${radicado.numero_radicado}-${radicado.radicado_dependencia_id || "single"}`}
                       >
+                      <tr
+                        role="row"
+                        className={
+                          `${clasePlazo}${seguimientoAbierto ? " fila-con-seguimiento" : ""}`.trim() ||
+                          undefined
+                        }
+                      >
                         <CeldaAdaptable etiqueta="Radicado">
-                          <small className="regla-respuesta">
-                            {requiereRespuesta(radicado)
-                              ? "Requiere respuesta"
-                              : "No requiere respuesta"}
-                          </small>
+                          {esDependencia && (
+                            <small className="regla-respuesta">
+                              {requiereRespuesta(radicado)
+                                ? "Requiere respuesta"
+                                : "No requiere respuesta"}
+                            </small>
+                          )}
                           <button
                             className="ver-detalle"
                             type="button"
@@ -2343,6 +2509,19 @@ function VistaConsultaRadicados({ usuario }) {
                           >
                             {radicado.numero_radicado}
                           </button>
+                          {!esDependencia && radicado.asunto_documento && (
+                            <p className="radicado-asunto">
+                              {radicado.asunto_documento}
+                            </p>
+                          )}
+                          {/* El semáforo ya lo dice cuando su nivel es sin_respuesta. */}
+                          {!esDependencia &&
+                            !requiereRespuesta(radicado) &&
+                            radicado.semaforo?.nivel !== "sin_respuesta" && (
+                              <small className="regla-respuesta">
+                                No requiere respuesta
+                              </small>
+                            )}
                           {radicado.destino_todas_dependencias === 1 &&
                             radicado.seguimiento_dependencia_nombre && (
                               <small>
@@ -2351,74 +2530,20 @@ function VistaConsultaRadicados({ usuario }) {
                               </small>
                             )}
                           {radicado.global_agrupado && (
-                            <details className="seguimiento-global">
-                              <summary>
-                                Ver seguimiento de {radicado.resumen_global?.total_dependencias || radicado.asignaciones?.length || 0} dependencias
-                              </summary>
-                              {esGlobalConRespuesta(radicado) ? (
-                                <>
-                                  <p className="seguimiento-global__estado">
-                                    Flujo: {radicado.resumen_global?.estado_global || (radicado.respuesta_disponible ? "Respondido" : "Pendiente")}
-                                    {radicado.resumen_global?.respuesta_disponible || radicado.respuesta_disponible ? " · respuesta registrada" : " · sin respuesta"}
-                                  </p>
-                                  <div
-                                    className="seguimiento-global__resumen"
-                                    aria-label="Resumen numérico de dependencias"
-                                  >
-                                    <span className="seguimiento-global__contador seguimiento-global__contador--respondidas">
-                                      <strong>Respondidas:</strong>{" "}{Number(radicado.resumen_global?.respondidas || 0)}
-                                    </span>
-                                    <span className="seguimiento-global__contador seguimiento-global__contador--enteradas">
-                                      <strong>Enteradas:</strong>{" "}{Number(radicado.resumen_global?.enteradas || 0)}
-                                    </span>
-                                    <span className="seguimiento-global__contador seguimiento-global__contador--recibidas">
-                                      <strong>Recibidas:</strong>{" "}{Number(radicado.resumen_global?.recibidas || 0)}
-                                    </span>
-                                    {Number(radicado.resumen_global?.en_tramite || 0) > 0 && (
-                                      <span className="seguimiento-global__contador">
-                                        <strong>En trámite:</strong>{" "}{Number(radicado.resumen_global.en_tramite)}
-                                      </span>
-                                    )}
-                                    {Number(radicado.resumen_global?.pendientes || 0) > 0 && (
-                                      <span className="seguimiento-global__contador">
-                                        <strong>Pendientes:</strong>{" "}{Number(radicado.resumen_global.pendientes)}
-                                      </span>
-                                    )}
-                                  </div>
-                                </>
-                              ) : (
-                                <p className="seguimiento-global__estado">
-                                  Enteradas: {radicado.resumen_global?.progreso || "0 / 0"}
-                                </p>
-                              )}
-                              {esGlobalConRespuesta(radicado) && ["administrador", "ventanilla"].includes(usuario.rol) && !radicado.respuesta_disponible && (
-                                <label className="seguimiento-global__responsable">
-                                  Dependencia responsable
-                                  <select
-                                    name={`dependencia_responsable_${radicado.numero_radicado}`}
-                                    value={radicado.dependencia_responsable_id || ""}
-                                    onChange={(evento) => corregirDependenciaResponsable(radicado, evento.target.value)}
-                                  >
-                                    {dependencias.map((dep) => <option key={dep.id} value={dep.id}>{dep.nombre}</option>)}
-                                  </select>
-                                </label>
-                              )}
-                              <ul className="seguimiento-global__lista">
-                                {(radicado.asignaciones || []).map((asignacion) => (
-                                  <li key={asignacion.radicado_dependencia_id}>
-                                    <span>{asignacion.dependencia_nombre}</span>
-                                    <span className={`seguimiento-estado seguimiento-estado--${normalizarTexto(asignacion.estado).replace(/\s+/g, "-")}`}>
-                                      {asignacion.estado}
-                                    </span>
-                                    {Number(asignacion.dependencia_id) === Number(radicado.dependencia_responsable_id) && (
-                                      <strong className="seguimiento-global__responsable-badge">
-                                        Responsable
-                                      </strong>
-                                    )}
-                                  </li>
-                                ))}
-                              </ul>
-                            </details>
+                            <button
+                              type="button"
+                              className="seguimiento-boton"
+                              aria-expanded={seguimientoAbierto}
+                              aria-controls={
+                                seguimientoAbierto ? idSeguimiento : undefined
+                              }
+                              onClick={() =>
+                                alternarSeguimiento(radicado.numero_radicado)
+                              }
+                            >
+                              {seguimientoAbierto ? "Ocultar" : "Ver"} seguimiento de{" "}
+                              {radicado.resumen_global?.total_dependencias || radicado.asignaciones?.length || 0} dependencias
+                            </button>
                           )}
                         </CeldaAdaptable>
                         <CeldaAdaptable etiqueta="Tipo / fecha">
@@ -2439,10 +2564,15 @@ function VistaConsultaRadicados({ usuario }) {
                               radicado.remitente_nit ||
                               "N/A"}
                           </small>
+                          {!esDependencia && destinoRadicado(radicado) && (
+                            <small className="radicado-destino">
+                              Para: {destinoRadicado(radicado)}
+                            </small>
+                          )}
                         </CeldaAdaptable>
                         <CeldaAdaptable etiqueta="Semáforo">
                           <span
-                            className={`semaforo semaforo--${radicado.semaforo?.nivel === "completado" ? "verde" : radicado.semaforo?.nivel === "vencido" ? "rojo" : radicado.semaforo?.nivel === "alerta" ? "amarillo" : radicado.semaforo?.nivel === "a_tiempo" ? "verde" : "sin-calcular"}`}
+                            className={`semaforo semaforo--${radicado.semaforo?.nivel === "completado" ? "verde" : radicado.semaforo?.nivel === "vencido" ? "rojo" : radicado.semaforo?.nivel === "alerta" ? "amarillo" : radicado.semaforo?.nivel === "a_tiempo" ? "verde" : "sin-calcular"}${radicado.semaforo?.nivel === "completado" ? " semaforo--completado" : ""}`}
                           >
                             <i className="semaforo__dot" />
                             {radicado.semaforo?.texto || "Sin calcular"}
@@ -2519,6 +2649,7 @@ function VistaConsultaRadicados({ usuario }) {
                           )}
                         </CeldaAdaptable>
                         <CeldaAdaptable etiqueta="Acciones">
+                          {!esDependencia && accionesRespuesta(radicado)}
                           {usuario.rol === "funcionario" &&
                             !radicado.destino_todas_dependencias &&
                             Number(radicado.dependencia_destino_id) > 0 &&
@@ -2553,48 +2684,7 @@ function VistaConsultaRadicados({ usuario }) {
                                 Rotar PIN
                               </button>
                             )}
-                          {usuario.rol !== "ventanilla" &&
-                            (!esGlobalConRespuesta(radicado) ||
-                              (usuario.rol === "funcionario" &&
-                                Number(usuario.dependencia_id) ===
-                                  Number(radicado.dependencia_responsable_id))) &&
-                            !(
-                              usuario.rol === "administrador" &&
-                              String(radicado.tipo_comunicacion)
-                                .trim()
-                                .toLowerCase() === "interna" &&
-                              !radicado.destino_todas_dependencias
-                            ) &&
-                            requiereRespuesta(radicado) &&
-                            !esFinal(radicado) && (
-                              <button
-                                type="button"
-                                className="generar-comprobante"
-                                onClick={() =>
-                                  abrirFormularioRespuesta(radicado)
-                                }
-                              >
-                                Responder
-                              </button>
-                            )}
-                          {usuario.rol === "funcionario" &&
-                            usuario.dependencia_id === radicado.dependencia_remitente_id &&
-                            radicado.respuesta_interna_pendiente && (
-                            <small role="status">
-                              Nueva respuesta interna sin abrir
-                            </small>
-                          )}
-                          {["Respondido", "Entregado"].includes(
-                            estadoRespuestaRadicado(radicado),
-                          ) && puedeVerRespuestaGlobal(radicado, usuario) && (
-                            <button
-                              type="button"
-                              className="generar-comprobante"
-                              onClick={() => consultarRespuesta(radicado)}
-                            >
-                              Ver respuesta
-                            </button>
-                          )}
+                          {esDependencia && accionesRespuesta(radicado)}
                           {esGlobalConRespuesta(radicado) &&
                             Boolean(radicado.respuesta_disponible) &&
                             !puedeVerRespuestaGlobal(radicado, usuario) && (
@@ -2602,7 +2692,24 @@ function VistaConsultaRadicados({ usuario }) {
                             )}
                         </CeldaAdaptable>
                       </tr>
-                    ))
+                      {seguimientoAbierto && (
+                        <tr
+                          role="row"
+                          className={`${clasePlazo} fila-seguimiento`.trim()}
+                        >
+                          <td role="cell" colSpan="6">
+                            <PanelSeguimientoGlobal
+                              id={idSeguimiento}
+                              radicado={radicado}
+                              dependencias={dependencias}
+                              alCorregirResponsable={corregirDependenciaResponsable}
+                            />
+                          </td>
+                        </tr>
+                      )}
+                      </Fragment>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -2643,6 +2750,7 @@ function VistaConsultaRadicados({ usuario }) {
               </button>
             </nav>
           )}
+          </HojaConsulta>
           <section
             id="seccion-alertas"
             className="alerts-card"
@@ -2651,14 +2759,20 @@ function VistaConsultaRadicados({ usuario }) {
           >
             <div className="alertas-cabecera">
               <div>
-                <p className="consulta-seccion-kicker">Seguimiento de plazos</p>
+                {esDependencia && (
+                  <p className="consulta-seccion-kicker">
+                    Seguimiento de plazos
+                  </p>
+                )}
                 <h2 id="alertas-titulo">Alertas por dependencia</h2>
                 <p className="alertas-nota">
                   Seguimiento de plazos de respuesta de la dependencia
                   seleccionada.
                 </p>
               </div>
-              <span className="alertas-distintivo">Atención prioritaria</span>
+              {esDependencia && (
+                <span className="alertas-distintivo">Atención prioritaria</span>
+              )}
             </div>
             <div className="alerts-controls">
               <div className="alertas-filtro">
@@ -4156,12 +4270,30 @@ function VistaConsultaRadicados({ usuario }) {
       >
         <div className="comprobante-cabecera">
           <h2>Comprobante de recepción</h2>
-          <button className="comprobante-cerrar" type="button" onClick={cerrarComprobante}>
-            Cerrar
-          </button>
+          <div className="comprobante-acciones">
+            {urlComprobante && (
+              // Alternativa para navegadores móviles que no muestran PDF dentro de un iframe.
+              <a
+                className="comprobante-abrir"
+                href={urlComprobante}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="Abrir PDF en otra pestaña"
+              >
+                Abrir PDF
+              </a>
+            )}
+            <button className="comprobante-cerrar" type="button" onClick={cerrarComprobante}>
+              Cerrar
+            </button>
+          </div>
         </div>
         {urlComprobante && (
-          <iframe title="Vista previa del comprobante" src={urlComprobante} />
+          // FitH pide al visor de PDF ajustar la etiqueta al ancho de la ventana.
+          <iframe
+            title="Vista previa del comprobante"
+            src={`${urlComprobante}#view=FitH`}
+          />
         )}
       </dialog>
     </div>

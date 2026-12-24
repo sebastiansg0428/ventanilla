@@ -58,6 +58,34 @@ test("consulta conserva tarjetas, filtros, tabla y navegación por teclado", asy
   assertAllowedCalls(calls, CONSULTA_CALLS);
 });
 
+test("FE-097: la fila operativa se lee sin partir el número y marca el plazo vencido", async ({ page }) => {
+  const calls = await mockApi(page, { user: ADMIN_USER, vencido: true });
+  await page.goto("/consultar.html");
+  const numero = page.getByRole("button", { name: "RAD-20261124-0001" });
+  await expect(numero).toBeVisible();
+  const lineasNumero = await numero.evaluate((boton) => {
+    const rango = document.createRange();
+    rango.selectNodeContents(boton);
+    return rango.getClientRects().length;
+  });
+  expect(lineasNumero).toBe(1);
+  const fila = page.locator("#tabla-radicados tbody tr");
+  const lineasAsunto = await fila.locator(".radicado-asunto").evaluate((asunto) =>
+    Math.round(asunto.getBoundingClientRect().height / parseFloat(getComputedStyle(asunto).lineHeight)));
+  expect(lineasAsunto).toBeLessThanOrEqual(2);
+  await expect(fila).toContainText("Para: Oficina de Planeación");
+  await expect(fila).toContainText("Vencido (3 días)");
+  const franja = page.viewportSize().width < 768 ? fila : fila.locator("td").first();
+  await expect(franja).toHaveCSS("box-shadow", "rgb(220, 38, 38) 4px 0px 0px 0px inset");
+  const sobrante = await page.locator("#resultados-radicados").evaluate((region) =>
+    region.scrollWidth - region.clientWidth);
+  expect(sobrante).toBeLessThanOrEqual(0);
+  await page.getByRole("link", { name: "Ver alertas por dependencia" }).click();
+  await expect(page.getByRole("heading", { name: "Alertas por dependencia" })).toBeInViewport();
+  await assertNoHorizontalOverflow(page);
+  assertAllowedCalls(calls, CONSULTA_CALLS);
+});
+
 test("buscador confirma el texto y separa el alcance de dependencia", async ({ page }) => {
   const calls = await mockApi(page, { user: ADMIN_USER });
   await page.goto("/consultar.html");
@@ -142,7 +170,12 @@ test("consulta distingue estado global, respuesta y dependencia responsable", as
   await expect(estado).toHaveCSS("color", "rgb(51, 65, 85)");
   await expect(fila.locator(".semaforo--verde")).toContainText("Completado");
   await fila.getByText(/Ver seguimiento de 3 dependencias/).click();
-  const seguimiento = fila.locator(".seguimiento-global");
+  const seguimiento = page.getByRole("group", { name: "Seguimiento por dependencia de RAD-GLOBAL-VISUAL-0046" });
+  await expect(seguimiento).toBeVisible();
+  const [anchoPanel, anchoTabla] = await Promise.all([seguimiento, page.locator("#tabla-radicados")]
+    .map((elemento) => elemento.evaluate((nodo) => nodo.getBoundingClientRect().width)));
+  expect(anchoPanel).toBeGreaterThan(anchoTabla * 0.85);
+  await assertWithinViewport(page, seguimiento);
   const respondido = seguimiento.locator(".seguimiento-estado--respondido");
   await expect(respondido).toHaveText("Respondido");
   await expect(respondido).toHaveCSS("background-color", "rgb(209, 250, 229)");
@@ -151,7 +184,10 @@ test("consulta distingue estado global, respuesta y dependencia responsable", as
   await expect(enterado).toHaveText("Enterado");
   await expect(enterado).toHaveCSS("background-color", "rgb(237, 233, 254)");
   await expect(enterado).toHaveCSS("color", "rgb(91, 33, 182)");
-  await expect(seguimiento.locator(".seguimiento-global__responsable-badge")).toHaveText("Responsable");
+  const insignia = seguimiento.locator(".seguimiento-global__responsable-badge");
+  await expect(insignia).toHaveText("Responsable");
+  await expect(insignia).toHaveCSS("background-color", "rgb(29, 78, 216)");
+  await expect(insignia).toHaveCSS("color", "rgb(255, 255, 255)");
   await assertNoHorizontalOverflow(page);
   assertAllowedCalls(calls, CONSULTA_CALLS);
 });
@@ -241,9 +277,17 @@ test("consulta genera y visualiza el comprobante", async ({ page }) => {
   await page.getByRole("button", { name: "Ver comprobante" }).first().click();
   const comprobante = page.locator(".receipt-dialog");
   await expect(comprobante).toBeVisible();
-  await expect(page.getByTitle("Vista previa del comprobante")).toBeVisible();
+  const visor = page.getByTitle("Vista previa del comprobante");
+  await expect(visor).toBeVisible();
+  const [medidas, pantalla] = [await visor.boundingBox(), page.viewportSize()];
+  expect(medidas.width).toBeGreaterThanOrEqual(Math.min(700, pantalla.width - 26));
+  expect(medidas.height).toBeGreaterThan(pantalla.height * 0.75);
   await expect(page.locator(".comprobante-cerrar")).toBeVisible();
   await assertVisibleFocus(page, page.locator(".comprobante-cerrar"), { cycle: false });
+  const abrirPdf = page.getByRole("link", { name: "Abrir PDF en otra pestaña" });
+  await expect(abrirPdf).toBeVisible();
+  await assertWithinViewport(page, abrirPdf);
+  await assertVisibleFocus(page, abrirPdf, { cycle: false });
   await assertWithinViewport(page, comprobante);
   await page.getByRole("button", { name: "Cerrar", exact: true }).click();
   await expect(comprobante).toBeHidden();

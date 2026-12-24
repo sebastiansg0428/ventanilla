@@ -94,6 +94,25 @@ npm run build
 npm run preview -- --host --port 5173
 ```
 
+## Consulta para Ventanilla y Administrador
+
+La bandeja operativa reúne en una sola hoja la búsqueda, la tabla y la
+paginación. Los conteos Total, Por vencer, Vencidos y Registrados hoy funcionan
+como filtros, y **Ver alertas por dependencia** lleva a esa sección, al final.
+
+Cada fila muestra el asunto en máximo dos líneas y la dependencia de destino.
+Una franja roja o ámbar señala lo vencido y lo próximo a vencer, siempre junto al
+texto del semáforo. La regla de respuesta solo aparece cuando el radicado no la
+requiere. Los permisos, estados y acciones de cada rol no cambian.
+
+En los radicados globales, **Ver seguimiento de N dependencias** abre un panel a
+todo el ancho de la tabla, con la dependencia responsable en primer lugar.
+
+**Ver comprobante** abre, para todos los roles, una ventana de hasta 44rem de ancho
+y 92 % del alto. El PDF se pide ajustado al ancho (`#view=FitH`); el zoom final lo
+decide el visor del navegador. **Abrir PDF** lo abre en otra pestaña, como
+alternativa para celulares que no muestran el PDF dentro de la ventana.
+
 ## Organización del código
 
 - `index.html`, `consultar.html`, `login.html`, `registro_usuario.html` y `catalogos.html` son las entradas de Vite y conservan las direcciones que ya usa el proyecto.
@@ -602,9 +621,9 @@ plazos legales, semáforos ni fechas de respuesta o enterado.
 ## Consulta paginada y alertas
 
 Consulta carga hasta 25 filas por pagina y envia los filtros al backend.
-La busqueda espera 250 ms despues de escribir (maximo 150 caracteres).
-Cambiar filtros vuelve a la primera pagina; los contadores Total, Criticos y
-Registrados hoy provienen del conjunto autorizado completo, no de la pagina.
+La busqueda se aplica al presionar **Buscar** o Enter (maximo 150 caracteres).
+Cambiar filtros vuelve a la primera pagina; los contadores Total, Por vencer,
+Vencidos y Registrados hoy provienen del conjunto autorizado completo, no de la pagina.
 El total filtrado se muestra por separado. Los globales mantienen una fila por
 asignacion autorizada. Consultas tardias no sustituyen filtros mas recientes.
 

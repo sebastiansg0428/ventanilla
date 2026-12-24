@@ -40,6 +40,7 @@ export const RADICADO = {
   numero_radicado: "RAD-20261124-0001",
   estado: "Recibido",
   asunto: "Solicitud visual con un texto suficientemente largo para comprobar el ajuste responsive.",
+  asunto_documento: "Solicitud visual con un texto suficientemente largo para comprobar que el asunto ocupa como máximo dos líneas en la fila y se lee completo en el detalle del radicado.",
   fecha_hora_recepcion: "2026-11-24 10:15:00",
   tipo_comunicacion: "interna",
   tipo_recepcion: "digital",
@@ -50,6 +51,7 @@ export const RADICADO = {
   dependencia_remitente_id: 3,
   dependencia_remitente_nombre: "Talento Humano",
   dependencia_destino_id: 8,
+  dependencia_destino: "Oficina de Planeación",
   dependencia_destino_nombre: "Oficina de Planeación",
   tipo_tramite_id: 1,
   tipo_tramite_nombre: "Petición general",
@@ -117,6 +119,7 @@ export async function mockApi(page, {
   groupedGlobal = false,
   finalState = false,
   delivery = false,
+  vencido = false,
   alertas = 0,
 } = {}) {
   const calls = [];
@@ -346,7 +349,9 @@ export async function mockApi(page, {
       const radicadoFinal = finalState && !groupedGlobal && !delivery && !enviados
         ? { ...radicadoBase, estado: "Entregado" }
         : radicadoBase;
-      const radicados = emptyRadicados ? [] : [radicadoFinal];
+      const radicados = emptyRadicados ? [] : [vencido
+        ? { ...radicadoFinal, semaforo: { nivel: "vencido", texto: "Vencido (3 días)" } }
+        : radicadoFinal];
       return jsonResponse(route, {
         success: true,
         radicados,

@@ -781,7 +781,15 @@ describe("consulta de radicados React", () => {
     expect(within(filaGlobal).getByText("Completado")).toBeTruthy();
     expect(within(filaGlobal).getByText("Respondido", { selector: ".estado-global" })).toBeTruthy();
     expect(within(filaGlobal).getByRole("button", { name: "Ver respuesta" })).toBeTruthy();
-    const seguimiento = within(fila.closest("tr")).getByText("Ver seguimiento de 24 dependencias").closest("details");
+    const boton = within(filaGlobal).getByRole("button", { name: "Ver seguimiento de 24 dependencias" });
+    expect(boton.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("group", { name: /Seguimiento por dependencia/ })).toBeNull();
+    fireEvent.click(boton);
+    const seguimiento = screen.getByRole("group", { name: "Seguimiento por dependencia de RAD-GLOBAL-001" });
+    expect(boton.getAttribute("aria-expanded")).toBe("true");
+    expect(boton.getAttribute("aria-controls")).toBe(seguimiento.id);
+    expect(seguimiento.closest("td").colSpan).toBe(6);
+    expect(seguimiento.closest("tr").previousElementSibling).toBe(filaGlobal);
     const contador = (texto) => within(seguimiento).getByText((_contenido, elemento) =>
       elemento?.textContent?.replace(/\s+/g, " ").trim() === texto,
     );
@@ -792,6 +800,40 @@ describe("consulta de radicados React", () => {
     expect(within(seguimiento).queryByText(/Pendientes/)).toBeNull();
     expect(within(seguimiento).getByText("Respondido", { selector: ".seguimiento-estado--respondido" })).toBeTruthy();
     expect(within(seguimiento).getByText("Responsable", { selector: ".seguimiento-global__responsable-badge" })).toBeTruthy();
+    fireEvent.click(within(filaGlobal).getByRole("button", { name: "Ocultar seguimiento de 24 dependencias" }));
+    expect(screen.queryByRole("group", { name: /Seguimiento por dependencia/ })).toBeNull();
+  });
+
+  it("FE-097: el seguimiento pone primero a la responsable y sigue abierto al corregirla", async () => {
+    const global = {
+      ...crearRadicados()[0],
+      numero_radicado: "RAD-GLOBAL-002",
+      destino_todas_dependencias: 1,
+      requiere_respuesta: 1,
+      dependencia_responsable_id: 5,
+      global_agrupado: true,
+      asignaciones: [
+        { radicado_dependencia_id: 1, dependencia_id: 3, dependencia_nombre: "Secretaría de Gobierno", estado: "Recibido" },
+        { radicado_dependencia_id: 2, dependencia_id: 5, dependencia_nombre: "SEDAM", estado: "Recibido" },
+      ],
+      resumen_global: { total_dependencias: 2, estado_global: "Pendiente", recibidas: 2 },
+    };
+    const base = solicitarApi.getMockImplementation();
+    solicitarApi.mockImplementation(async (ruta, opciones = {}) => {
+      if (ruta.startsWith("/api/radicados?")) return paginaRadicados([{ ...global }], ruta);
+      if (ruta === "/api/radicados/RAD-GLOBAL-002/dependencia-responsable") {
+        global.dependencia_responsable_id = JSON.parse(opciones.body).dependencia_responsable_id;
+        return respuestaJson({ success: true, dependencia_responsable_id: global.dependencia_responsable_id });
+      }
+      return base(ruta, opciones);
+    });
+    render(<PaginaConsultaRadicados />);
+    fireEvent.click(await screen.findByRole("button", { name: "Ver seguimiento de 2 dependencias" }));
+    const nombres = () => within(screen.getByRole("group", { name: /Seguimiento por dependencia/ }))
+      .getAllByRole("listitem").map((item) => item.firstElementChild.textContent);
+    expect(nombres()).toEqual(["SEDAM", "Secretaría de Gobierno"]);
+    await act(async () => fireEvent.change(screen.getByLabelText("Dependencia responsable"), { target: { value: "3" } }));
+    await waitFor(() => expect(nombres()).toEqual(["Secretaría de Gobierno", "SEDAM"]));
   });
 
   it("limita al no responsable a Recibido y confirma Enterado al abrir el PDF", async () => {
@@ -1078,21 +1120,85 @@ describe("consulta de radicados React", () => {
     expect(screen.getAllByRole("tabpanel")).toHaveLength(1);
   });
 
-  it.each(["administrador", "ventanilla"])("no cambia la organización existente de %s", async rol => {
+  it.each(["administrador", "ventanilla"])("FE-097: presenta la bandeja operativa en una sola hoja para %s", async rol => {
     confirmarSesion.mockResolvedValue({ ...usuario, rol });
     await abrirConsulta();
     expect(screen.queryByRole("tablist", { name: "Secciones de consulta" })).toBeNull();
-    expect(screen.getByText("Gestión documental · Ventanilla Única")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Consultar radicados", level: 1 })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Listado de documentos recibidos", level: 1 })).toBeTruthy();
+    const principal = within(screen.getByRole("main"));
+    expect(principal.getAllByRole("heading", { level: 1 }).map((titulo) => titulo.textContent))
+      .toEqual(["Consultar radicados"]);
+    const hoja = within(screen.getByRole("region", { name: "Listado de documentos recibidos" }));
+    expect(hoja.getByRole("heading", { name: "Listado de documentos recibidos", level: 2 })).toBeTruthy();
+    expect(hoja.getByLabelText("Buscar radicados")).toBeTruthy();
+    expect(hoja.getByLabelText("Tipo de comunicación")).toBeTruthy();
+    expect(hoja.getByRole("table", { name: "Radicados" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Gestionar traslados" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: /Registrar nuevo radicado/ })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Registrar nuevo radicado" }).getAttribute("href")).toBe("index.html");
+    const enlaceAlertas = screen.getByRole("link", { name: "Ver alertas por dependencia" });
+    expect(document.querySelector(enlaceAlertas.getAttribute("href")))
+      .toBe(screen.getByRole("region", { name: "Alertas por dependencia" }));
     expect(screen.getByLabelText("Buscar radicados")).toBeTruthy();
     expect(screen.getByLabelText("Buscar radicados").placeholder).toBe(
       "Buscar por radicado, dependencia, documento o remitente…",
     );
     expect(screen.getByLabelText("Tipo de comunicación")).toBeTruthy();
     expect(screen.getByRole("region", { name: "Listado de radicados" })).toBeTruthy();
+  });
+
+  it("FE-097: la fila operativa muestra asunto, destino, plazo y la acción principal primero", async () => {
+    Object.assign(registrosSimulados[0], {
+      estado: "Respondido",
+      asunto_documento: "<b>Asunto sintético</b>",
+      dependencia_destino: "Oficina de Planeación",
+    });
+    Object.assign(registrosSimulados[1], {
+      destino_todas_dependencias: 1,
+      dependencia_destino: "Oficina de Planeación",
+      requiere_respuesta: 0,
+    });
+    await abrirConsulta();
+    const fila = (numero) => screen.getByRole("button", { name: numero }).closest("tr");
+    expect(within(fila("RAD-001")).getByText("<b>Asunto sintético</b>")).toBeTruthy();
+    expect(within(fila("RAD-001")).getByText("Para: Oficina de Planeación")).toBeTruthy();
+    expect(within(fila("RAD-001")).queryByText("Requiere respuesta")).toBeNull();
+    expect(within(fila("RAD-001").querySelector("td:last-child")).getAllByRole("button").map((boton) => boton.textContent))
+      .toEqual(["Ver respuesta", "Ver comprobante", "Rotar PIN"]);
+    expect(within(fila("RAD-002")).getByText("Para: Todas las dependencias")).toBeTruthy();
+    expect(within(fila("RAD-002")).getByText("No requiere respuesta")).toBeTruthy();
+    expect(within(fila("RAD-003")).queryByText(/^Para:/)).toBeNull();
+    expect(fila("RAD-001").className).toContain("fila-plazo--por-vencer");
+    expect(fila("RAD-002").className).toBe("");
+    expect(fila("RAD-003").className).toContain("fila-plazo--vencido");
+  });
+
+  it("FE-097: la fila del funcionario conserva su contenido y el orden de sus acciones", async () => {
+    confirmarSesion.mockResolvedValue({ ...usuario, rol: "funcionario", dependencia_id: 3 });
+    Object.assign(registrosSimulados[0], {
+      asunto_documento: "Asunto sintético",
+      dependencia_destino: "Oficina de Planeación",
+      dependencia_destino_id: 3,
+    });
+    await abrirConsulta();
+    const fila = screen.getByRole("button", { name: "RAD-001" }).closest("tr");
+    expect(within(fila).getByText("Requiere respuesta")).toBeTruthy();
+    expect(within(fila).queryByText("Asunto sintético")).toBeNull();
+    expect(within(fila).queryByText(/^Para:/)).toBeNull();
+    expect(fila.className).toBe("");
+    expect(within(fila.querySelector("td:last-child")).getAllByRole("button").map((boton) => boton.textContent))
+      .toEqual(["Solicitar traslado", "Ver comprobante", "Responder"]);
+    expect(screen.queryByRole("link", { name: "Ver alertas por dependencia" })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Registrar nuevo radicado/ })).toBeNull();
+  });
+
+  it("FE-097: orienta cuando los filtros no dejan resultados", async () => {
+    const user = userEvent.setup({ delay: null });
+    await abrirConsulta();
+    await user.type(screen.getByLabelText("Buscar radicados"), "inexistente");
+    await user.click(screen.getByRole("button", { name: "Buscar" }));
+    expect(await screen.findByText("No se encontraron registros. Quita un filtro o cambia la búsqueda.")).toBeTruthy();
+    const hoja = within(screen.getByRole("region", { name: "Listado de documentos recibidos" }));
+    await user.click(hoja.getByRole("button", { name: "Quitar filtro Búsqueda: inexistente" }));
+    await screen.findByText("Mostrando 3 de 3. Sin filtros activos.");
   });
 
   it("muestra el aviso de traslados pendientes dentro de Revisión de Ventanilla", async () => {
@@ -1243,7 +1349,7 @@ describe("consulta de radicados React", () => {
     expect(alertar).toHaveBeenCalledWith(expect.stringContaining("No se pudo cargar el escudo"));
     fireEvent.click(boton);
     await waitFor(() => expect(output).toHaveBeenCalledWith("blob"));
-    expect(screen.getByTitle("Vista previa del comprobante").getAttribute("src")).toBe("blob:marca");
+    expect(screen.getByTitle("Vista previa del comprobante").getAttribute("src")).toBe("blob:marca#view=FitH");
     expect(solicitarApi.mock.calls.filter(([ruta, opciones]) => ruta === "/api/radicados" && opciones?.method === "POST")).toHaveLength(0);
   });
 
@@ -2566,8 +2672,13 @@ describe("consulta de radicados React", () => {
     const recibo = document.querySelector(".receipt-dialog");
     expect(recibo.open).toBe(true);
     expect(within(recibo).getByRole("button", { name: "Cerrar" }).className).toContain("comprobante-cerrar");
+    const enlace = within(recibo).getByRole("link", { name: "Abrir PDF en otra pestaña" });
+    expect(enlace.getAttribute("href")).toBe("blob:fecha");
+    expect(enlace.getAttribute("target")).toBe("_blank");
+    expect(enlace.getAttribute("rel")).toBe("noreferrer");
     fireEvent.click(within(recibo).getByRole("button", { name: "Cerrar" }));
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:fecha");
+    expect(recibo.querySelector(".comprobante-abrir")).toBeNull();
     const filaInvalida = screen.getByText("RAD-003", { selector: "button" }).closest("tr");
     fireEvent.click(within(filaInvalida).getByRole("button", { name: "Ver comprobante" }));
     expect(alertar).toHaveBeenCalledWith(expect.stringContaining("no tiene fecha válida"));
