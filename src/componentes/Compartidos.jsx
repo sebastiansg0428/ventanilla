@@ -229,11 +229,14 @@ export function MarcaInstitucional() {
   return (
     <a className="auth-brand" href="login.html" aria-label="Ventanilla Única">
       <span className="auth-brand__mark" aria-hidden="true">
-        VU
+        <img
+          src={`${import.meta.env.BASE_URL}img/escudo-miranda.png`}
+          alt=""
+          width="350"
+          height="355"
+        />
       </span>
-      <span>
-        Ventanilla <strong>Única</strong>
-      </span>
+      <span>Ventanilla Única</span>
     </a>
   );
 }

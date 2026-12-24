@@ -1,35 +1,329 @@
-/* Estilos específicos de la pantalla de inicio de sesión. */
-.page-login main {
-  width: min(100% - 2rem, 28rem);
-  margin: 4rem auto;
-  padding: 2rem;
-  border-radius: 1rem;
+/* Pantalla de inicio de sesión: panel institucional y formulario.
+ * Todo queda bajo .page-login porque .auth-card, .auth-field y .auth-submit
+ * también se usan en la gestión de usuarios y en catálogos. */
+body.page-login {
+  --login-panel: #173c70;
+  --login-relieve: #102c54;
+  --login-lejania: #28528c;
+  --login-cordillera: #2f6b4f;
+  --login-rio: #a9cbea;
+  --login-tinta: #172b46;
+  --login-texto: #475569;
+
   background: #fff;
-  box-shadow: 0 4px 12px rgb(15 23 42 / 9%);
 }
 
-.page-login form {
+/* Tres clases: auth-shell-legacy.css se importa después de este archivo. */
+.page-login main.auth-shell.login-shell {
   display: grid;
-  gap: 0.75rem;
-  margin-top: 1.5rem;
-}
-
-.page-login input {
+  grid-template-rows: auto 1fr;
+  place-items: stretch;
   width: 100%;
-  padding: 0.75rem;
-  border: 1px solid #cbd5e1;
-  border-radius: 0.5rem;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0;
+  padding: 0;
 }
 
-.page-login button {
-  padding: 0.75rem;
-  border: 0;
-  border-radius: 0.5rem;
-  background: #2563eb;
+/* Panel institucional */
+.login-panel {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--login-panel);
   color: #fff;
+}
+
+.login-identidad {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 0.35rem;
+  /* Alinea la marca con la columna de 25rem del formulario. */
+  padding: 1.25rem max(1.25rem, calc((100% - 25rem) / 2));
+}
+
+.login-identidad p {
+  color: #dbeafe;
+  font-size: 0.875rem;
+}
+
+.login-identidad p span {
+  display: block;
+}
+
+.page-login .auth-brand {
+  justify-self: start;
+  gap: 0.85rem;
+  border-radius: 0.5rem;
+  color: #fff;
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.page-login .auth-brand__mark {
+  flex-shrink: 0;
+  width: 3.5rem;
+  height: 3.5rem;
+  padding: 0.2rem;
+  overflow: hidden;
+  border-radius: 20%;
+  background: #fff;
+}
+
+.page-login .auth-brand__mark img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.login-paisaje {
+  display: none;
+}
+
+.login-paisaje__lejos {
+  fill: var(--login-lejania);
+}
+
+.login-paisaje__medio {
+  fill: var(--login-relieve);
+}
+
+.login-paisaje__cerca {
+  fill: var(--login-cordillera);
+}
+
+/* Cara en sombra de cada pico. */
+.login-paisaje__ladera {
+  fill: rgb(8 24 52 / 26%);
+}
+
+.login-paisaje__rio {
+  fill: var(--login-rio);
+}
+
+/* Formulario */
+.page-login .auth-card {
+  display: grid;
+  grid-template-columns: minmax(0, 25rem);
+  align-content: start;
+  justify-content: center;
+  padding: clamp(2rem, 7vh, 5rem) 1.25rem 2rem;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  box-shadow: none;
+}
+
+.page-login .auth-heading {
+  margin: 0 0 1.75rem;
+}
+
+.page-login .auth-heading h1 {
+  color: var(--login-tinta);
+  letter-spacing: -0.025em;
+}
+
+.page-login .auth-heading > p:last-child {
+  color: var(--login-texto);
+  font-size: 1rem;
+}
+
+.page-login .auth-form {
+  gap: 1.25rem;
+}
+
+.page-login .auth-field input {
+  min-height: 3rem;
+  border-color: #8492a6;
+}
+
+.page-login .auth-field input:focus {
+  border-color: #1d4ed8;
+  box-shadow: 0 0 0 3px rgb(29 78 216 / 32%);
+}
+
+/* El navegador tiñe los campos autocompletados; se conserva el fondo blanco. */
+.page-login .auth-field input:autofill {
+  box-shadow: inset 0 0 0 4rem #fff;
+  -webkit-text-fill-color: var(--login-tinta);
+}
+
+.page-login .auth-field input:autofill:focus {
+  box-shadow:
+    inset 0 0 0 4rem #fff,
+    0 0 0 3px rgb(29 78 216 / 32%);
+}
+
+.login-contrasena {
+  position: relative;
+}
+
+.page-login .login-contrasena input {
+  padding-right: 5.75rem;
+}
+
+/* Edge añade su propio botón para revelar; se evita duplicarlo. */
+.login-contrasena input::-ms-reveal {
+  display: none;
+}
+
+.login-contrasena__boton {
+  position: absolute;
+  top: 0.125rem;
+  right: 0.125rem;
+  min-width: 5.25rem;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: 0.55rem;
+  background: transparent;
+  color: #1d4ed8;
+  font-size: 0.875rem;
+  font-weight: 650;
   cursor: pointer;
 }
 
-.page-login button:disabled {
-  opacity: 0.6;
+.login-contrasena__boton:hover {
+  color: #1e3a8a;
+  text-decoration: underline;
+}
+
+.login-contrasena__boton:focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: -3px;
+}
+
+.page-login .auth-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  box-shadow: none;
+}
+
+.page-login .auth-submit:focus-visible {
+  outline-color: var(--login-tinta);
+}
+
+.login-indicador {
+  display: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 2px solid rgb(255 255 255 / 40%);
+  border-top-color: #fff;
+  border-radius: 50%;
+}
+
+.page-login .auth-footnote {
+  margin-top: 1.25rem;
+  padding-top: 0;
+  border-top: 0;
+  color: var(--login-texto);
+  font-size: 0.875rem;
+  text-align: left;
+}
+
+/* Escritorio: dos paneles y paisaje */
+@media (min-width: 56rem) {
+  .page-login main.auth-shell.login-shell {
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  }
+
+  .login-identidad {
+    gap: 0.75rem;
+    padding: clamp(1.75rem, 6vh, 4rem) clamp(2rem, 4vw, 4rem);
+  }
+
+  .login-identidad p {
+    font-size: 1rem;
+  }
+
+  .page-login .auth-brand {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1.25rem;
+    font-size: clamp(2rem, 3vw, 2.75rem);
+    letter-spacing: -0.03em;
+  }
+
+  .page-login .auth-brand__mark {
+    width: 6.5rem;
+    height: 6.5rem;
+    padding: 0.35rem;
+  }
+
+  .login-paisaje {
+    position: absolute;
+    inset: auto 0 -1px;
+    display: block;
+    width: 100%;
+    height: 55%;
+  }
+
+  .page-login .auth-card {
+    align-content: center;
+    padding: 2rem;
+  }
+}
+
+/* Entrada única al abrir la página */
+@media (prefers-reduced-motion: no-preference) {
+  .login-identidad,
+  .page-login .auth-card > * {
+    animation: login-aparecer 0.4s ease-out both;
+  }
+
+  .login-paisaje > * {
+    animation: login-elevar 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .login-paisaje .login-paisaje__medio {
+    animation-delay: 0.1s;
+  }
+
+  .login-paisaje .login-paisaje__cerca {
+    animation-delay: 0.2s;
+  }
+
+  .login-paisaje .login-paisaje__rio {
+    animation: login-fluir 0.75s ease-in-out 0.65s both;
+  }
+
+  .login-indicador {
+    display: block;
+    animation: login-girar 0.8s linear infinite;
+  }
+}
+
+@keyframes login-aparecer {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
+
+@keyframes login-elevar {
+  from {
+    transform: translateY(70%);
+  }
+}
+
+@keyframes login-fluir {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes login-girar {
+  to {
+    transform: rotate(1turn);
+  }
 }

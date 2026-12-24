@@ -172,6 +172,38 @@ describe("inicio de sesión React", () => {
     ).toBe(false);
   });
 
+  it("muestra y oculta la contraseña sin perderla ni enviar el formulario", async () => {
+    const user = userEvent.setup();
+
+    render(<PaginaInicioSesion />);
+    await completarCredenciales(user);
+    const campo = screen.getByLabelText("Contraseña");
+    expect(campo.type).toBe("password");
+
+    await user.click(screen.getByRole("button", { name: "Mostrar contraseña" }));
+    expect(campo.type).toBe("text");
+    expect(campo.value).toBe("clave-de-prueba");
+
+    await user.click(screen.getByRole("button", { name: "Ocultar contraseña" }));
+    expect(campo.type).toBe("password");
+    expect(campo.value).toBe("clave-de-prueba");
+    expect(solicitarApi).not.toHaveBeenCalled();
+  });
+
+  it("vuelve a ocultar la contraseña al enviar el formulario", async () => {
+    solicitarApi.mockRejectedValue(new Error("Credenciales incorrectas"));
+    const user = userEvent.setup();
+
+    render(<PaginaInicioSesion />);
+    await completarCredenciales(user);
+    await user.click(screen.getByRole("button", { name: "Mostrar contraseña" }));
+    await user.click(screen.getByRole("button", { name: "Iniciar sesión" }));
+
+    expect(await screen.findByText("Credenciales incorrectas")).toBeTruthy();
+    expect(screen.getByLabelText("Contraseña").type).toBe("password");
+    expect(JSON.parse(solicitarApi.mock.calls[0][1].body).password).toBe("clave-de-prueba");
+  });
+
   it("muestra el error 403 de una cuenta inactiva sin guardar una sesión", async () => {
     solicitarApi.mockRejectedValue(
       Object.assign(new Error("La cuenta está inactiva."), { status: 403 }),

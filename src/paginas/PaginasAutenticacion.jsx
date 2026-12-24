@@ -14,14 +14,56 @@ import {
 } from "../componentes/Compartidos";
 import { contrasenaValida, POLITICA_CONTRASENA } from "../servicios/contrasenas";
 
+// Cordillera y dos ríos del escudo municipal. Es decorativo: no aporta datos.
+function PaisajeInstitucional() {
+  return (
+    <svg
+      className="login-paisaje"
+      viewBox="0 0 800 480"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <g className="login-paisaje__lejos">
+        <path d="M0 236L58 196L96 212L168 138L206 160L246 128L322 190L364 164L448 62L492 98L520 84L604 168L648 136L700 92L742 120L800 84V490H0Z" />
+        <path
+          className="login-paisaje__ladera"
+          d="M448 62L492 98L520 84L604 168L560 178L520 152L496 172L462 120ZM246 128L322 190L364 164L330 236L286 196L262 200Z"
+        />
+      </g>
+      <g className="login-paisaje__medio">
+        <path d="M0 318L52 276L88 290L164 218L204 246L238 232L326 300L372 268L420 276L500 196L544 226L578 212L672 284L716 250L752 262L800 226V490H0Z" />
+        <path
+          className="login-paisaje__ladera"
+          d="M164 218L204 246L238 232L326 300L268 304L226 272L204 290L180 256ZM500 196L544 226L578 212L672 284L612 292L566 252L542 274L516 238Z"
+        />
+      </g>
+      <path
+        className="login-paisaje__cerca"
+        d="M0 384C120 346 220 340 340 358C470 378 600 338 800 354V490H0Z"
+      />
+      <path
+        className="login-paisaje__rio"
+        d="M322 300C304 324 362 336 330 362C280 400 200 406 166 490H254C264 416 344 400 364 366C384 336 322 324 330 300Z"
+      />
+      <path
+        className="login-paisaje__rio"
+        d="M668 284C690 314 634 328 662 358C700 396 622 416 640 490H728C692 418 746 390 692 356C658 330 706 312 676 284Z"
+      />
+    </svg>
+  );
+}
+
 export function PaginaInicioSesion() {
   const [enProceso, setEnProceso] = useState(false);
+  const [contrasenaVisible, setContrasenaVisible] = useState(false);
   const [mensaje, setMensaje] = useState({ texto: "", tono: "" });
 
   async function enviarFormulario(evento) {
     evento.preventDefault();
     const formulario = evento.currentTarget;
     const datosFormulario = new FormData(formulario);
+    setContrasenaVisible(false);
     setEnProceso(true);
     setMensaje({ texto: "Verificando tus credenciales…", tono: "" });
     try {
@@ -49,11 +91,19 @@ export function PaginaInicioSesion() {
   }
 
   return (
-    <main className="auth-shell">
+    <main className="auth-shell login-shell">
+      <div className="login-panel">
+        <div className="login-identidad">
+          <MarcaInstitucional />
+          <p>
+            Alcaldía Municipal
+            <span>Sistema de gestión documental</span>
+          </p>
+        </div>
+        <PaisajeInstitucional />
+      </div>
       <section className="auth-card" aria-labelledby="login-title">
-        <MarcaInstitucional />
         <div className="auth-heading">
-          <p className="auth-eyebrow">Sistema de gestión documental</p>
           <h1 id="login-title">Bienvenido de nuevo</h1>
           <p>Inicia sesión con tu cuenta institucional para continuar.</p>
         </div>
@@ -71,16 +121,31 @@ export function PaginaInicioSesion() {
           </div>
           <div className="auth-field">
             <label htmlFor="password">Contraseña</label>
-            <input
-              id="password"
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              maxLength="128"
-              required
-            />
+            <div className="login-contrasena">
+              <input
+                id="password"
+                name="password"
+                type={contrasenaVisible ? "text" : "password"}
+                autoComplete="current-password"
+                autoCapitalize="none"
+                spellCheck="false"
+                maxLength="128"
+                required
+              />
+              <button
+                className="login-contrasena__boton"
+                type="button"
+                aria-label={
+                  contrasenaVisible ? "Ocultar contraseña" : "Mostrar contraseña"
+                }
+                onClick={() => setContrasenaVisible((visible) => !visible)}
+              >
+                {contrasenaVisible ? "Ocultar" : "Mostrar"}
+              </button>
+            </div>
           </div>
           <button className="auth-submit" type="submit" disabled={enProceso}>
+            {enProceso && <span className="login-indicador" aria-hidden="true" />}
             {enProceso ? "Verificando…" : "Iniciar sesión"}
           </button>
           <MensajeEstado tono={mensaje.tono}>{mensaje.texto}</MensajeEstado>
