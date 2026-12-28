@@ -157,6 +157,43 @@ test("funcionario conserva solo la búsqueda básica", async ({ page }) => {
   assertAllowedCalls(calls, CONSULTA_CALLS);
 });
 
+test("FE-099: el funcionario recorre sus tres pestañas con la bandeja operativa", async ({ page }) => {
+  const calls = await mockApi(page, { user: FUNCIONARIO_USER, vencido: true, alertas: 6, pendingInternas: 2 });
+  await page.goto("/consultar.html");
+  const fila = page.locator("#tabla-radicados tbody tr");
+  await expect(fila).toContainText("Vencido (3 días)");
+  await expect(fila.locator(".radicado-asunto")).toBeVisible();
+  await expect(fila).not.toContainText("Para:");
+  await expect(fila.locator("td").last().getByRole("button")).toHaveText(["Responder", "Solicitar traslado", "Ver comprobante"]);
+  const franja = page.viewportSize().width < 768 ? fila : fila.locator("td").first();
+  await expect(franja).toHaveCSS("box-shadow", "rgb(220, 38, 38) 4px 0px 0px 0px inset");
+  const etiqueta = await page.getByText("Buscar radicados", { exact: true }).boundingBox();
+  const campo = await page.getByLabel("Buscar radicados").boundingBox();
+  expect(etiqueta.y + etiqueta.height).toBeLessThanOrEqual(campo.y);
+  const sobrante = await page.locator("#resultados-radicados").evaluate((region) =>
+    region.scrollWidth - region.clientWidth);
+  expect(sobrante).toBeLessThanOrEqual(0);
+  await assertNoHorizontalOverflow(page);
+  await page.getByRole("link", { name: "Ver alertas por dependencia" }).click();
+  await expect(page.getByRole("heading", { name: "Alertas por dependencia" })).toBeInViewport();
+  await expect(page.getByLabel("Dependencia", { exact: true })).toBeDisabled();
+
+  const internas = page.getByRole("tab", { name: /Respuestas internas/ });
+  await assertVisibleFocus(page, internas);
+  await internas.click();
+  await expect(internas).toHaveCSS("box-shadow", "rgb(29, 78, 216) 0px -3px 0px 0px inset");
+  await expect(page.getByRole("heading", { name: "RAD-20261124-0001" })).toBeVisible();
+  await assertWithinViewport(page, page.locator(".internas-bandeja"));
+  await assertNoHorizontalOverflow(page);
+
+  await page.getByRole("tab", { name: "Traslados" }).click();
+  await expect(page.getByText("Sin traslados pendientes")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Resolver traslado" })).toHaveCount(0);
+  await assertWithinViewport(page, page.locator(".traslados-panel"));
+  await assertNoHorizontalOverflow(page);
+  assertAllowedCalls(calls, CONSULTA_CALLS);
+});
+
 test("consulta distingue estado global, respuesta y dependencia responsable", async ({ page }) => {
   const calls = await mockApi(page, { user: ADMIN_USER, groupedGlobal: true });
   await page.goto("/consultar.html");

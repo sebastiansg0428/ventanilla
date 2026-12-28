@@ -38,11 +38,17 @@ foco vuelve al control de actualización.
 
 El panel de funcionarios organiza la consulta en tres pestañas:
 
-- **Radicados**: vista inicial con indicadores, búsqueda, tipo de comunicación,
+- **Radicados**: vista inicial con conteos, búsqueda, tipo de comunicación,
   listado, paginación y alertas por dependencia.
 - **Respuestas internas**: respuestas a documentos iniciados por la dependencia,
   con filtros, recepción digital y detalle dentro de la tarjeta seleccionada.
 - **Traslados**: solicitudes propias y seguimiento de su estado.
+
+La vista comparte el aspecto de la bandeja de Ventanilla y Administrador: los
+conteos funcionan como filtros, **Ver alertas por dependencia** lleva al final, y
+cada fila muestra el asunto y una franja roja o ámbar según el plazo. La acción
+principal, **Responder** o **Ver respuesta**, va primero. El funcionario no ve el
+destino, el alcance de dependencia ni acciones de otros roles.
 
 En el listado de radicados, la paginación solo se muestra cuando hay dos o más
 páginas de resultados, tanto para dependencias como para administrador y
@@ -54,15 +60,15 @@ desplegar la bandeja. Las pestañas admiten flechas izquierda/derecha, Inicio y 
 Cambiar de pestaña conserva los filtros; salir de Respuestas internas cierra su
 detalle, libera adjuntos temporales y descarta cargas pendientes.
 
-Al ingresar siempre se muestra Radicados. Un aviso permite acceder a las respuestas
-sin abrir sin cambiar automáticamente de pestaña. Consultar el resumen o navegar
+Al ingresar siempre se muestra Radicados. Una insignia en la pestaña **Respuestas
+internas** indica cuántas hay sin abrir, sin cambiar automáticamente de pestaña. Consultar el resumen o navegar
 no registra apertura: esta se confirma solo al mostrar la respuesta y sus PDF.
-Si falla el resumen, se informa el error con reintento, no se presume que hay cero
-pendientes. Traslados se consulta al acceder a su pestaña.
+Si falla el resumen, la insignia no aparece y la pestaña informa el error con
+reintento. Traslados se consulta al acceder a su pestaña.
 
-La presentación institucional y adaptable se limita al panel de dependencias:
-no modifica la organización de administrador/Ventanilla, el cliente legacy,
-los permisos ni los endpoints del backend.
+Las pestañas y sus ajustes se limitan al panel de dependencias: no modifican la
+organización de administrador/Ventanilla, el cliente legacy, los permisos ni los
+endpoints del backend.
 
 ## Iniciar en el computador
 
@@ -469,9 +475,10 @@ directamente el destino. Mientras se revisa, su dependencia sigue responsable,
 puede responder o registrar Enterado si corresponde y el plazo continua.
 
 Si el listado indica `traslado_pendiente`, el selector de estado del funcionario
-queda deshabilitado y muestra **Traslado pendiente de decisión**. Responder
-sigue disponible; para informativos aparece **Registrar Enterado**, que usa
-el mismo cierre existente y cancela la solicitud pendiente. Al confirmar una
+queda deshabilitado y muestra **Traslado pendiente de decisión**. **Solicitar
+traslado** no se ofrece hasta que se resuelva la solicitud. Responder sigue
+disponible. Un informativo pasa a **Enterado** cuando el funcionario abre
+correctamente su documento adjunto; ese cierre cancela la solicitud pendiente. Al confirmar una
 solicitud o actualizar su decision se recarga el listado: un rechazo libera
 el selector y una aprobacion respeta la nueva dependencia responsable.
 Si otra sesion creo la solicitud, el HTTP 409 revierte el cambio optimista,

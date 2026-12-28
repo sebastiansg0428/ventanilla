@@ -1012,12 +1012,24 @@ describe("consulta de radicados React", () => {
     expect(screen.getAllByRole("tabpanel")).toHaveLength(1);
   });
 
-  it("presenta una jerarquía clara para indicadores, filtros, resultados y alertas", async () => {
+  it("FE-099: presenta al funcionario la bandeja en una sola hoja con su dependencia", async () => {
     confirmarSesion.mockResolvedValue({ ...usuario, rol: "funcionario", dependencia_id: 3, dependencia_nombre: "Talento Humano" });
     await abrirConsulta();
-    expect(screen.getByRole("heading", { name: "Indicadores principales", level: 3 })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Buscar y filtrar", level: 3 })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Radicados de la bandeja", level: 3 })).toBeTruthy();
+    expect(within(screen.getByRole("main")).getAllByRole("heading", { level: 1 }).map((titulo) => titulo.textContent))
+      .toEqual(["Consultar radicados"]);
+    expect(within(screen.getByRole("main")).getByText("Talento Humano", { selector: "header p" })).toBeTruthy();
+    const panel = within(screen.getByRole("tabpanel", { name: "Radicados" }));
+    expect(panel.getByRole("region", { name: "Indicadores principales" })).toBeTruthy();
+    const hoja = within(panel.getByRole("region", { name: "Listado de documentos recibidos" }));
+    expect(hoja.getByRole("heading", { name: "Listado de documentos recibidos", level: 2 })).toBeTruthy();
+    expect(hoja.getByLabelText("Buscar radicados")).toBeTruthy();
+    expect(hoja.getByLabelText("Tipo de comunicación")).toBeTruthy();
+    expect(hoja.getByRole("table", { name: "Radicados" })).toBeTruthy();
+    expect(screen.queryByLabelText("Buscar dependencia en")).toBeNull();
+    expect(screen.queryByRole("link", { name: /Registrar nuevo radicado/ })).toBeNull();
+    const enlaceAlertas = panel.getByRole("link", { name: "Ver alertas por dependencia" });
+    expect(document.querySelector(enlaceAlertas.getAttribute("href")))
+      .toBe(screen.getByRole("region", { name: "Alertas por dependencia" }));
     expect(screen.getByRole("heading", { name: "Alertas por dependencia", level: 2 })).toBeTruthy();
     expect(screen.getByRole("region", { name: "Listado de radicados" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "Alertas por dependencia" })).toBeTruthy();
@@ -1171,23 +1183,28 @@ describe("consulta de radicados React", () => {
     expect(fila("RAD-003").className).toContain("fila-plazo--vencido");
   });
 
-  it("FE-097: la fila del funcionario conserva su contenido y el orden de sus acciones", async () => {
+  it("FE-099: la fila del funcionario muestra asunto, plazo y la acción principal primero", async () => {
     confirmarSesion.mockResolvedValue({ ...usuario, rol: "funcionario", dependencia_id: 3 });
     Object.assign(registrosSimulados[0], {
       asunto_documento: "Asunto sintético",
       dependencia_destino: "Oficina de Planeación",
       dependencia_destino_id: 3,
     });
+    Object.assign(registrosSimulados[1], { requiere_respuesta: 0 });
     await abrirConsulta();
-    const fila = screen.getByRole("button", { name: "RAD-001" }).closest("tr");
-    expect(within(fila).getByText("Requiere respuesta")).toBeTruthy();
-    expect(within(fila).queryByText("Asunto sintético")).toBeNull();
-    expect(within(fila).queryByText(/^Para:/)).toBeNull();
-    expect(fila.className).toBe("");
-    expect(within(fila.querySelector("td:last-child")).getAllByRole("button").map((boton) => boton.textContent))
-      .toEqual(["Solicitar traslado", "Ver comprobante", "Responder"]);
-    expect(screen.queryByRole("link", { name: "Ver alertas por dependencia" })).toBeNull();
-    expect(screen.queryByRole("link", { name: /Registrar nuevo radicado/ })).toBeNull();
+    const filaDe = (numero) => screen.getByRole("button", { name: numero }).closest("tr");
+    const fila = filaDe("RAD-001");
+    expect(within(fila).getByText("Asunto sintético")).toBeTruthy();
+    expect(within(fila).queryByText("Requiere respuesta")).toBeNull();
+    expect(within(filaDe("RAD-002")).getByText("No requiere respuesta")).toBeTruthy();
+    expect(screen.queryByText(/^Para:/)).toBeNull();
+    expect(fila.className).toBe("fila-plazo fila-plazo--por-vencer");
+    expect(filaDe("RAD-003").className).toBe("fila-plazo fila-plazo--vencido");
+    const acciones = within(fila.querySelector("td:last-child")).getAllByRole("button");
+    expect(acciones.map((boton) => boton.textContent))
+      .toEqual(["Responder", "Solicitar traslado", "Ver comprobante"]);
+    expect(acciones.map((boton) => boton.classList.contains("accion-principal"))).toEqual([true, false, false]);
+    expect(screen.queryByRole("button", { name: "Rotar PIN" })).toBeNull();
   });
 
   it("FE-097: orienta cuando los filtros no dejan resultados", async () => {
@@ -1263,7 +1280,10 @@ describe("consulta de radicados React", () => {
       const aviso = await screen.findByText("Solicitud de traslado confirmada para RAD-20261110-0003. Consulta Traslados para ver su estado.");
       expect(aviso.getAttribute("role")).toBe("status");
       expect(aviso.getAttribute("data-state")).toBe("success");
-      expect((await screen.findByLabelText("Estado de RAD-001")).disabled).toBe(true);
+      await waitFor(() => expect(screen.getByLabelText("Estado de RAD-001").disabled).toBe(true));
+      const fila = screen.getByLabelText("Estado de RAD-001").closest("tr");
+      expect(within(fila).queryByRole("button", { name: "Solicitar traslado" })).toBeNull();
+      expect(document.activeElement).toBe(within(fila).getByRole("button", { name: "RAD-001" }));
       expect(screen.getByRole("tab", { name: "Radicados" }).getAttribute("aria-selected")).toBe("true");
       expect(screen.getByRole("tab", { name: "Traslados" }).getAttribute("aria-selected")).toBe("false");
     } finally {
@@ -3269,6 +3289,20 @@ describe("consulta de radicados React", () => {
     expect(within(fila).getByRole("alert").textContent).toContain("No puedes cambiar el estado");
     expect(registrosSimulados[0].estado).toBe("Recibido");
     expect(screen.getByLabelText("Estado de RAD-002").disabled).toBe(false);
+  });
+
+  it("FE-099: no ofrece otra solicitud mientras hay un traslado pendiente", async () => {
+    confirmarSesion.mockResolvedValue({ ...usuario, rol: "funcionario", dependencia_id: 3 });
+    registrosSimulados.forEach((radicado) => {
+      Object.assign(radicado, { dependencia_destino_id: 3, estado: "Recibido", traslado_pendiente: false });
+    });
+    registrosSimulados[0].traslado_pendiente = true;
+    await abrirConsulta();
+    const filaDe = (numero) => within(screen.getByRole("button", { name: numero }).closest("tr"));
+    expect(filaDe("RAD-001").queryByRole("button", { name: "Solicitar traslado" })).toBeNull();
+    expect(filaDe("RAD-001").getByText("Traslado pendiente de decisión")).toBeTruthy();
+    expect(filaDe("RAD-001").getByRole("button", { name: "Ver comprobante" })).toBeTruthy();
+    expect(filaDe("RAD-002").getByRole("button", { name: "Solicitar traslado" })).toBeTruthy();
   });
 
   it("no ofrece cierre manual Enterado mientras hay un traslado pendiente", async () => {

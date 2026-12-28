@@ -75,3 +75,4 @@ tarea documental independiente.
 | FE-096 | [Rediseño visual de la pantalla de radicación](096-redisenio-radicacion.md) | completed | Sustituye la apariencia conservada por la 050 |
 | FE-097 | [Rediseño visual de la consulta para Ventanilla y Administrador](097-redisenio-consulta-operativa.md) | completed | Sustituye la apariencia fijada por la 041 |
 | FE-098 | [Rediseño visual del detalle del radicado](098-redisenio-detalle-radicado.md) | completed | Sustituye la apariencia conservada por la 070 |
+| FE-099 | [Rediseño visual de la consulta para funcionarios](099-redisenio-consulta-funcionarios.md) | completed | Sustituye la apariencia fijada por la 039 y el escenario 2 de la 097 |
