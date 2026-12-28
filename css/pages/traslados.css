@@ -330,3 +330,153 @@
 .traslados-panel .auth-form {
   margin-top: 1rem;
 }
+
+/* Solicitar traslado y Resolver solicitud (spec 100).
+ * El rojo y el ámbar se reservan para plazo, errores y advertencias. */
+:is(.traslado-solicitud, .traslados-decision) .auth-field label {
+  color: #172b46;
+  font-weight: 700;
+}
+:is(.traslado-solicitud, .traslados-decision) :is(.traslados-ayuda, .traslados-contador) {
+  margin: 0;
+  color: #475569;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+:is(.traslado-solicitud, .traslados-decision) .traslados-contador {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+:is(.traslado-solicitud, .traslados-decision) .auth-field :is(select, textarea) {
+  border-color: #8492a6;
+}
+:is(.traslado-solicitud, .traslados-decision) .auth-field textarea {
+  min-height: 6.5rem;
+  line-height: 1.55;
+  resize: vertical;
+}
+/* Sin advertencia ni error, los antecedentes son una línea junto al destino. */
+:is(.traslado-solicitud, .traslados-decision) .traslados-seguimiento:not(:has(.traslados-aviso, [role="alert"])) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #475569;
+  font-size: 0.875rem;
+}
+:is(.traslado-solicitud, .traslados-decision) .traslados-seguimiento:has(.traslados-aviso) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 0.875rem;
+}
+:is(.traslado-solicitud, .traslados-decision) .traslados-mensajes:empty {
+  display: none;
+}
+:is(.traslado-solicitud, .traslados-decision) .traslados-mensajes {
+  display: grid;
+  gap: 0.5rem;
+}
+:is(.traslado-solicitud, .traslados-decision) .traslados-mensajes p,
+:is(.traslado-solicitud, .traslados-decision) .auth-field > [role="alert"] {
+  margin: 0;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid #bfdbfe;
+  border-radius: 0.5rem;
+  background: #eff6ff;
+  color: #1e3a8a;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+:is(.traslado-solicitud, .traslados-decision) :is(.traslados-mensajes, .auth-field) > [role="alert"] {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #991b1b;
+}
+:is(.traslado-solicitud, .traslados-decision) .auth-field > [role="status"] {
+  margin: 0;
+  color: #475569;
+  font-size: 0.875rem;
+}
+
+.respuesta-dialog.traslado-solicitud {
+  width: min(92vw, 40rem);
+}
+.respuesta-dialog.traslado-solicitud .modal-content {
+  gap: 1rem;
+}
+.traslado-solicitud .traslados-seguimiento:not(:has([role="alert"])) {
+  margin-top: -0.5rem;
+}
+.traslado-solicitud .modal-header h2:focus {
+  outline: none;
+}
+.traslado-solicitud .traslado-resumen {
+  min-width: 0;
+  padding: 0.9rem 1rem;
+  border: 1px solid #dbe2ea;
+  border-radius: 0.7rem;
+  background: #fff;
+}
+.traslado-solicitud .traslado-resumen dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem 1.25rem;
+  margin: 0;
+}
+.traslado-solicitud .traslado-resumen__asunto {
+  grid-column: 1 / -1;
+}
+.traslado-solicitud .traslado-resumen dt {
+  color: #475569;
+  font-size: 0.8125rem;
+}
+.traslado-solicitud .traslado-resumen dd {
+  margin: 0.15rem 0 0;
+  color: #172b46;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.traslado-solicitud .traslado-resumen__asunto dd {
+  font-weight: 700;
+}
+.traslado-solicitud .traslado-resumen__plazo {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.6rem;
+}
+.traslado-solicitud .traslado-resumen > p {
+  margin: 0.65rem 0 0;
+  padding-top: 0.6rem;
+  border-top: 1px solid #dbe2ea;
+  color: #475569;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.traslado-solicitud .traslados-boton-secundario {
+  justify-self: start;
+  min-height: 2.75rem;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid #8492a6;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: #1d4ed8;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.traslado-solicitud .traslados-mensajes {
+  flex-shrink: 0;
+  max-height: 30vh;
+  padding: 0.75rem 1rem;
+  overflow-y: auto;
+  border-top: 1px solid #e2e8f0;
+  background: #fff;
+}
+@media (max-width: 480px) {
+  .traslado-solicitud .traslado-resumen dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

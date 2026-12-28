@@ -62,16 +62,32 @@ function EstadoDestinos({ catalogo, destinos, bloqueado }) {
   if (catalogo.cargando) return <p role="status">Cargando dependencias de destino…</p>;
   if (catalogo.error) return <>
     <p role="alert">{catalogo.error}</p>
-    <button type="button" onClick={catalogo.reintentar} disabled={bloqueado}>Reintentar dependencias de destino</button>
+    <button type="button" className="traslados-boton-secundario" onClick={catalogo.reintentar} disabled={bloqueado}>Reintentar dependencias de destino</button>
   </>;
   if (!destinos.length) return <p role="status">No hay otras dependencias activas disponibles para el traslado.</p>;
   return null;
 }
 
-export function SolicitudTraslado({ radicado, alCerrar, alGuardar }) {
+function CampoMotivo({ id, etiqueta, ayuda, valor, alCambiar, deshabilitado }) {
+  return (
+    <div className="auth-field">
+      <label htmlFor={id}>{etiqueta}</label>
+      <p id={`${id}-ayuda`} className="traslados-ayuda">{ayuda}</p>
+      <textarea id={id} required minLength={10} maxLength={2000} rows={4} value={valor}
+        aria-describedby={`${id}-ayuda ${id}-contador`}
+        onChange={(e) => alCambiar(e.target.value)} disabled={deshabilitado} />
+      <p id={`${id}-contador`} className="traslados-contador">
+        {valor.length.toLocaleString("es-CO")} / 2.000 caracteres{valor.trim().length < 10 && " · mínimo 10"}
+      </p>
+    </div>
+  );
+}
+
+export function SolicitudTraslado({ radicado, plazo, alCerrar, alGuardar }) {
   const catalogo = useDestinosTraslado(true);
   const destinos = catalogo.dependencias.filter((d) => d.id !== Number(radicado.dependencia_destino_id));
   const dialogo = useRef(null);
+  const titulo = useRef(null);
   const intento = useRef(null);
   const ocupado = useRef(false);
   const [destino, setDestino] = useState("");
@@ -80,9 +96,18 @@ export function SolicitudTraslado({ radicado, alCerrar, alGuardar }) {
   const [bloqueado, setBloqueado] = useState(false);
   const [error, setError] = useState("");
   const destinoSeleccionado = destinos.some((d) => String(d.id) === destino) ? destino : "";
-  useEffect(() => { dialogo.current.showModal(); }, []);
+  useEffect(() => {
+    dialogo.current.showModal();
+    titulo.current.focus();
+  }, []);
+  // Mientras el modal está abierto, el navegador no permite enfocar la página.
+  function cerrarDialogo() {
+    dialogo.current?.close?.();
+  }
   function cerrar() {
-    if (!ocupado.current) alCerrar();
+    if (ocupado.current) return;
+    cerrarDialogo();
+    alCerrar();
   }
   async function enviar(evento) {
     evento.preventDefault();
@@ -97,6 +122,7 @@ export function SolicitudTraslado({ radicado, alCerrar, alGuardar }) {
     try {
       intento.current ||= { clave_solicitud: crypto.randomUUID(), destino_sugerido_id: Number(destino), motivo: motivo.trim() };
       const resultado = await guardar(`/api/radicados/${encodeURIComponent(radicado.numero_radicado)}/traslados`, intento.current);
+      cerrarDialogo();
       alGuardar(resultado);
     } catch (fallo) {
       setError(fallo.message);
@@ -108,16 +134,25 @@ export function SolicitudTraslado({ radicado, alCerrar, alGuardar }) {
     }
   }
   return (
-    <dialog ref={dialogo} className="respuesta-dialog" aria-labelledby="solicitud-traslado-titulo"
+    <dialog ref={dialogo} className="respuesta-dialog traslado-solicitud" aria-labelledby="solicitud-traslado-titulo"
       onCancel={(evento) => { evento.preventDefault(); cerrar(); }}>
       <form className="modal-dialog" onSubmit={enviar} aria-busy={enProceso}>
         <div className="modal-header">
-          <h2 id="solicitud-traslado-titulo">Solicitar traslado · {radicado.numero_radicado}</h2>
+          <h2 id="solicitud-traslado-titulo" ref={titulo} tabIndex={-1}>
+            Solicitar traslado{" "}
+            <span className="respuesta-numero">{radicado.numero_radicado}</span>
+          </h2>
           <button type="button" className="modal-close" aria-label="Cerrar" onClick={cerrar} disabled={enProceso}>×</button>
         </div>
         <div className="modal-content auth-form">
-          <p>Tu dependencia sigue responsable hasta que Ventanilla apruebe. El plazo no se suspende ni reinicia.</p>
-          <ResumenTraslados numero={radicado.numero_radicado} destino={destinoSeleccionado} prospectivo />
+          <section className="traslado-resumen" aria-label="Radicado a trasladar">
+            <dl>
+              <div className="traslado-resumen__asunto"><dt>Asunto</dt><dd>{radicado.asunto_documento || "Asunto no registrado."}</dd></div>
+              <div><dt>Dependencia actual</dt><dd>{radicado.dependencia_destino || "No registrada"}</dd></div>
+              {plazo && <div><dt>Fecha límite</dt><dd className="traslado-resumen__plazo">{plazo}</dd></div>}
+            </dl>
+            <p>Tu dependencia sigue responsable hasta que Ventanilla apruebe. El plazo no se suspende ni reinicia.</p>
+          </section>
           <div className="auth-field">
             <label htmlFor="traslado-destino">Dependencia sugerida</label>
             <select id="traslado-destino" required value={destino} onChange={(e) => setDestino(e.target.value)} disabled={enProceso || bloqueado || catalogo.cargando || Boolean(catalogo.error) || !destinos.length}>
@@ -126,18 +161,21 @@ export function SolicitudTraslado({ radicado, alCerrar, alGuardar }) {
             </select>
             <EstadoDestinos catalogo={catalogo} destinos={destinos} bloqueado={enProceso || bloqueado} />
           </div>
-          <div className="auth-field">
-            <label htmlFor="traslado-motivo">Motivo de la solicitud</label>
-            <textarea id="traslado-motivo" required minLength={10} maxLength={2000} value={motivo}
-              onChange={(e) => setMotivo(e.target.value)} disabled={enProceso || bloqueado} />
-          </div>
+          <ResumenTraslados numero={radicado.numero_radicado} destino={destinoSeleccionado} prospectivo />
+          <CampoMotivo id="traslado-motivo" etiqueta="Motivo de la solicitud"
+            ayuda="Explica por qué le corresponde a otra dependencia. Ventanilla lo leerá para decidir."
+            valor={motivo} alCambiar={setMotivo} deshabilitado={enProceso || bloqueado} />
+        </div>
+        {/* Fuera del área desplazable: el resultado queda a la vista junto a los botones. */}
+        <div className="traslados-mensajes">
           {error && <p role="alert">{error}</p>}
           {enProceso && <p role="status" aria-live="polite">Enviando solicitud de traslado a Ventanilla…</p>}
           {bloqueado && <p role="status">Confirmación pendiente. Reintenta sin cambiar los datos. Si cierras el formulario o recargas, consulta primero la bandeja de traslados antes de iniciar otra solicitud.</p>}
         </div>
         <div className="modal-footer">
-          <button type="button" onClick={cerrar} disabled={enProceso}>Cerrar</button>
-          <button type="submit" className="auth-submit" disabled={enProceso || (!bloqueado && !destinos.some((d) => String(d.id) === destino))}>{enProceso ? "Confirmando…" : bloqueado ? "Reintentar confirmación" : "Enviar solicitud a Ventanilla"}</button>
+          {/* Con resultado incierto la solicitud pudo guardarse: cerrar no la cancela. */}
+          <button type="button" onClick={cerrar} disabled={enProceso}>{bloqueado ? "Cerrar" : "Cancelar"}</button>
+          <button type="submit" className="respuesta-enviar" disabled={enProceso || (!bloqueado && !destinos.some((d) => String(d.id) === destino))}>{enProceso ? "Confirmando…" : bloqueado ? "Reintentar confirmación" : "Enviar solicitud a Ventanilla"}</button>
         </div>
       </form>
     </dialog>
@@ -188,7 +226,6 @@ function DecisionTraslado({ traslado, catalogo, alGuardar, alProceso, ocupadoExt
   return (
     <form ref={formulario} className="auth-form traslados-decision" onSubmit={enviar} aria-label={`Resolver traslado ${traslado.numero_radicado}`}>
       <h4>Resolver solicitud</h4>
-      <ResumenTraslados numero={traslado.numero_radicado} destino={destinoSeleccionado} prospectivo={decision === "aprobada"} />
       <div className="auth-field">
         <label htmlFor={`decision-${traslado.id}`}>Decisión de Ventanilla</label>
         <select id={`decision-${traslado.id}`} value={decision} onChange={(e) => setDecision(e.target.value)} disabled={ocupadoExterno || enProceso || bloqueado}>
@@ -203,16 +240,19 @@ function DecisionTraslado({ traslado, catalogo, alGuardar, alProceso, ocupadoExt
         </select>
         <EstadoDestinos catalogo={catalogo} destinos={destinos} bloqueado={ocupadoExterno || enProceso || bloqueado} />
       </div>}
-      <div className="auth-field">
-        <label htmlFor={`motivo-${traslado.id}`}>Justificación de la decisión (incluye el motivo si cambias el destino)</label>
-        <textarea id={`motivo-${traslado.id}`} required minLength={10} maxLength={2000} value={motivo}
-          onChange={(e) => setMotivo(e.target.value)} disabled={ocupadoExterno || enProceso || bloqueado} />
+      <ResumenTraslados numero={traslado.numero_radicado} destino={destinoSeleccionado} prospectivo={decision === "aprobada"} />
+      <CampoMotivo id={`motivo-${traslado.id}`} etiqueta="Justificación de la decisión"
+        ayuda={decision === "aprobada"
+          ? "Si cambias el destino sugerido, explica por qué."
+          : "Explica por qué el radicado continúa en la dependencia de origen."}
+        valor={motivo} alCambiar={setMotivo} deshabilitado={ocupadoExterno || enProceso || bloqueado} />
+      <div className="traslados-mensajes">
+        {error && <p role="alert">{error}</p>}
+        {bloqueado && <p role="status">Resultado incierto: reintenta la misma decisión o actualiza la bandeja para comprobarla.</p>}
       </div>
-      {error && <p role="alert">{error}</p>}
-      {bloqueado && <p role="status">Resultado incierto: reintenta la misma decisión o actualiza la bandeja para comprobarla.</p>}
       <div className="traslados-acciones">
         <button type="button" className="traslados-boton-secundario" onClick={alCerrar} disabled={enProceso || ocupadoExterno || bloqueado}>Cerrar decisión</button>
-        <button className="auth-submit" disabled={enProceso || ocupadoExterno || (!bloqueado && decision === "aprobada" && !destinos.some((d) => String(d.id) === destino))}>{enProceso ? "Confirmando…" : bloqueado ? "Reintentar decisión" : "Confirmar decisión"}</button>
+        <button className="traslados-boton-primario" disabled={enProceso || ocupadoExterno || (!bloqueado && decision === "aprobada" && !destinos.some((d) => String(d.id) === destino))}>{enProceso ? "Confirmando…" : bloqueado ? "Reintentar decisión" : "Confirmar decisión"}</button>
       </div>
     </form>
   );

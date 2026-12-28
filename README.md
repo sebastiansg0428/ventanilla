@@ -528,7 +528,13 @@ cambiar filtro, paginar y otras decisiones: permanece disponible Reintentar
 decision o Actualizar traslados para consultar el resultado. Actualizar puede
 descartar el formulario incierto, por lo que debe comprobarse el estado antes
 de decidir de nuevo. Ninguna de estas consultas envia otro POST por si sola.
-El formulario independiente Solicitar traslado conserva su comportamiento.
+
+**Solicitar traslado** muestra primero el asunto, la dependencia actual y la fecha
+límite con su semáforo. Los antecedentes aparecen junto al destino y solo se
+resaltan si hay una advertencia. El motivo tiene ayuda y contador. Con resultado
+incierto, el botón secundario dice **Cerrar** en lugar de **Cancelar**, porque la
+solicitud pudo haberse guardado. En **Resolver solicitud** la ayuda de la
+justificación cambia según se apruebe o rechace.
 
 Los estilos del redisenio estan acotados al panel: no cambian los paneles de
 recepcion interna o seguimiento de entrega que comparten `traslados-datos`.

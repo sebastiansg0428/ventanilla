@@ -204,6 +204,57 @@ describe("solicitud de traslado", () => {
   });
 });
 
+describe("FE-100: presentación de la solicitud y la decisión", () => {
+  const completo = { ...radicado, asunto_documento: "Asunto sintético", dependencia_destino: "Origen" };
+
+  it("resume el radicado y asocia ayuda y contador al motivo", async () => {
+    simularApi(vi.fn());
+    render(<SolicitudTraslado radicado={completo} plazo="26 de dic de 2026" alCerrar={vi.fn()} alGuardar={vi.fn()} />);
+    await esperarDestinos();
+    const titulo = screen.getByRole("heading", { name: "Solicitar traslado RAD-001" });
+    expect(document.activeElement).toBe(titulo);
+    const resumen = within(screen.getByRole("region", { name: "Radicado a trasladar" }));
+    expect(resumen.getByText("Asunto sintético")).toBeTruthy();
+    expect(resumen.getByText("Origen")).toBeTruthy();
+    expect(resumen.getByText("26 de dic de 2026")).toBeTruthy();
+    const motivo = screen.getByLabelText("Motivo de la solicitud");
+    const [ayuda, contador] = motivo.getAttribute("aria-describedby").split(" ").map((id) => document.getElementById(id));
+    expect(ayuda.textContent).toContain("Explica por qué");
+    expect(contador.textContent).toBe("0 / 2.000 caracteres · mínimo 10");
+    fireEvent.change(motivo, { target: { value: "Revisar competencia." } });
+    expect(contador.textContent).toBe("20 / 2.000 caracteres");
+    expect(screen.getByRole("button", { name: "Enviar solicitud a Ventanilla" }).className).toBe("respuesta-enviar");
+  });
+
+  it("dice Cancelar antes de enviar y Cerrar si el resultado es incierto", async () => {
+    simularApi(vi.fn().mockRejectedValue(Object.assign(new Error("Sin confirmación"), { status: 500 })));
+    const alCerrar = vi.fn();
+    render(<SolicitudTraslado radicado={completo} alCerrar={alCerrar} alGuardar={vi.fn()} />);
+    await esperarDestinos();
+    expect(screen.getByRole("button", { name: "Cancelar" })).toBeTruthy();
+    completarSolicitud();
+    fireEvent.submit(formularioSolicitud());
+    await screen.findByText("Sin confirmación");
+    expect(screen.queryByRole("button", { name: "Cancelar" })).toBeNull();
+    fireEvent.click(screen.getByText("Cerrar", { selector: "button" }));
+    expect(alCerrar).toHaveBeenCalledTimes(1);
+  });
+
+  it("adapta la ayuda de la justificación a la decisión", async () => {
+    simularApi(() => bandeja());
+    render(<BandejaTraslados usuario={{ id: 1, rol: "administrador" }} alGuardar={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Gestionar traslados" }));
+    await screen.findByRole("article");
+    await abrirDecisiones();
+    await esperarDestinos();
+    const justificacion = screen.getByLabelText("Justificación de la decisión");
+    const ayuda = document.getElementById(justificacion.getAttribute("aria-describedby").split(" ")[0]);
+    expect(ayuda.textContent).toBe("Si cambias el destino sugerido, explica por qué.");
+    fireEvent.change(screen.getByLabelText("Decisión de Ventanilla"), { target: { value: "rechazada" } });
+    expect(ayuda.textContent).toBe("Explica por qué el radicado continúa en la dependencia de origen.");
+  });
+});
+
 describe("bandeja de traslados", () => {
   it("comparte un catálogo entre decisiones y descarta la lectura de la sesión anterior", async () => {
     const lenta = diferida();

@@ -666,6 +666,7 @@ function VistaConsultaRadicados({ usuario }) {
   const [solicitudTraslado, setSolicitudTraslado] = useState(null);
   const [mensajeTraslado, setMensajeTraslado] = useState("");
   const botonTraslado = useRef(null);
+  const focoTrasRecarga = useRef(null);
   const [radicados, setRadicados] = useState([]);
   const [dependencias, setDependencias] = useState([]);
   const [dependenciaBusquedaId, setDependenciaBusquedaId] = useState("");
@@ -1031,6 +1032,19 @@ function VistaConsultaRadicados({ usuario }) {
     revisionConsulta,
     claveFechaHoy,
   ]);
+
+  // La recarga vuelve a crear las filas: recupera el foco si se perdió con ellas.
+  useEffect(() => {
+    const numero = focoTrasRecarga.current;
+    if (cargando || !numero) return;
+    focoTrasRecarga.current = null;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const resultados = resultadosRadicados.current;
+    const boton = [...(resultados?.querySelectorAll(".ver-detalle") ?? [])].find(
+      (elemento) => elemento.textContent.trim() === numero,
+    );
+    (boton ?? resultados)?.focus();
+  }, [cargando]);
 
   useEffect(() => {
     let vigente = true;
@@ -1994,6 +2008,7 @@ function VistaConsultaRadicados({ usuario }) {
   }
 
   function solicitudTrasladoGuardada() {
+    focoTrasRecarga.current = solicitudTraslado.numero_radicado;
     setSolicitudTraslado(null);
     // «Solicitar traslado» desaparece al quedar pendiente: el foco pasa al número.
     botonTraslado.current?.closest("tr")?.querySelector(".ver-detalle")?.focus();
@@ -2206,6 +2221,21 @@ function VistaConsultaRadicados({ usuario }) {
             <SolicitudTraslado
               key={solicitudTraslado.numero_radicado}
               radicado={solicitudTraslado}
+              plazo={
+                requiereRespuesta(solicitudTraslado) ? (
+                  <>
+                    {formatearFechaDia(solicitudTraslado.fecha_limite_actual)}{" "}
+                    {mostrarSemaforoDetalle(solicitudTraslado) && (
+                      <span className={claseSemaforo(solicitudTraslado.semaforo)}>
+                        <i className="semaforo__dot" aria-hidden="true" />
+                        {solicitudTraslado.semaforo.texto}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  "No aplica"
+                )
+              }
               alCerrar={() => {
                 setSolicitudTraslado(null);
                 botonTraslado.current?.focus();

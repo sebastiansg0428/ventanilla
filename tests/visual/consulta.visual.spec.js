@@ -194,6 +194,43 @@ test("FE-099: el funcionario recorre sus tres pestañas con la bandeja operativa
   assertAllowedCalls(calls, CONSULTA_CALLS);
 });
 
+test("FE-100: el funcionario ve el radicado y el plazo al solicitar un traslado", async ({ page }) => {
+  const calls = await mockApi(page, { user: FUNCIONARIO_USER, vencido: true });
+  await page.goto("/consultar.html");
+  await page.getByRole("button", { name: "Solicitar traslado" }).click();
+  const modal = page.getByRole("dialog", { name: /Solicitar traslado/ });
+  await expect(modal.getByRole("region", { name: "Radicado a trasladar" })).toContainText("Vencido (3 días)");
+  await modal.getByLabel("Dependencia sugerida").selectOption("3");
+  const motivo = modal.getByLabel("Motivo de la solicitud");
+  await motivo.fill("El trámite corresponde a otra dependencia.");
+  await assertVisibleFocus(page, motivo);
+  const enviar = modal.getByRole("button", { name: "Enviar solicitud a Ventanilla" });
+  await expect(enviar).toBeEnabled();
+  await expect(enviar).toHaveCSS("background-color", "rgb(29, 78, 216)");
+  await expect(enviar).toBeInViewport({ ratio: 1 });
+  const sobrante = await modal.locator(".modal-content").evaluate((zona) => zona.scrollWidth - zona.clientWidth);
+  expect(sobrante).toBeLessThanOrEqual(0);
+  await assertWithinViewport(page, modal);
+  await assertNoHorizontalOverflow(page);
+  await modal.getByRole("button", { name: "Cancelar" }).click();
+  await expect(modal).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Solicitar traslado" })).toBeFocused();
+
+  await page.route("**/api/radicados/*/traslados", (route) => route.fulfill({
+    status: 201,
+    contentType: "application/json",
+    body: JSON.stringify({ success: true, traslado: { id: 1, estado: "pendiente", numero_radicado: "RAD-20261124-0001" } }),
+  }));
+  await page.getByRole("button", { name: "Solicitar traslado" }).click();
+  await modal.getByLabel("Dependencia sugerida").selectOption("3");
+  await motivo.fill("El trámite corresponde a otra dependencia.");
+  await enviar.click();
+  await expect(page.getByText(/Solicitud de traslado confirmada/)).toBeVisible();
+  await expect(modal).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "RAD-20261124-0001" })).toBeFocused();
+  assertAllowedCalls(calls, [...CONSULTA_CALLS, /^GET \/api\/radicados\/[^/]+\/traslados\/resumen$/]);
+});
+
 test("consulta distingue estado global, respuesta y dependencia responsable", async ({ page }) => {
   const calls = await mockApi(page, { user: ADMIN_USER, groupedGlobal: true });
   await page.goto("/consultar.html");
@@ -374,7 +411,12 @@ test("Ventanilla conserva la bandeja abierta después de aprobar un traslado", a
   await page.getByRole("button", { name: "Gestionar traslados" }).click();
   await expect(page.getByRole("button", { name: "Resolver traslado" })).toBeVisible();
   await page.getByRole("button", { name: "Resolver traslado" }).click();
-  await expect(page.getByRole("form", { name: /Resolver traslado/ })).toBeVisible();
+  const decision = page.getByRole("form", { name: /Resolver traslado/ });
+  await expect(decision).toBeVisible();
+  await expect(decision.getByText("0 / 2.000 caracteres · mínimo 10")).toBeVisible();
+  await expect(decision.getByRole("button", { name: "Confirmar decisión" }))
+    .toHaveCSS("background-color", "rgb(29, 78, 216)");
+  await assertWithinViewport(page, decision);
   await page.getByLabel("Justificación de la decisión").fill("La dependencia actual no es competente para continuar el trámite.");
   await page.getByRole("button", { name: "Confirmar decisión" }).click();
   await expect(page.getByText(/Decisión confirmada para RAD-20261124-0001: Aprobada\./)).toBeVisible();

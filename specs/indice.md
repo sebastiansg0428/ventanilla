@@ -76,3 +76,4 @@ tarea documental independiente.
 | FE-097 | [Rediseño visual de la consulta para Ventanilla y Administrador](097-redisenio-consulta-operativa.md) | completed | Sustituye la apariencia fijada por la 041 |
 | FE-098 | [Rediseño visual del detalle del radicado](098-redisenio-detalle-radicado.md) | completed | Sustituye la apariencia conservada por la 070 |
 | FE-099 | [Rediseño visual de la consulta para funcionarios](099-redisenio-consulta-funcionarios.md) | completed | Sustituye la apariencia fijada por la 039 y el escenario 2 de la 097 |
+| FE-100 | [Rediseño visual de la solicitud y la decisión de traslado](100-redisenio-solicitud-y-decision-traslado.md) | completed | Revisada en computador; pendiente en celular real |

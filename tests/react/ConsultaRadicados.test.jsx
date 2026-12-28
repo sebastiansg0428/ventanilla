@@ -3305,6 +3305,33 @@ describe("consulta de radicados React", () => {
     expect(filaDe("RAD-002").getByRole("button", { name: "Solicitar traslado" })).toBeTruthy();
   });
 
+  it.each([
+    { requiere: 1, plazo: "26 de dic de 2026 Vencido (2 días)" },
+    { requiere: 0, plazo: "No aplica" },
+  ])("FE-100: el modal de traslado muestra el plazo (requiere=$requiere)", async ({ requiere, plazo }) => {
+    confirmarSesion.mockResolvedValue({ ...usuario, rol: "funcionario", dependencia_id: 3 });
+    Object.assign(registrosSimulados[0], {
+      dependencia_destino_id: 3, estado: "Recibido", requiere_respuesta: requiere,
+      asunto_documento: "Asunto sintético", fecha_limite_actual: "2026-12-26",
+      semaforo: { nivel: "vencido", texto: "Vencido (2 días)" },
+    });
+    const showModalOriginal = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "showModal");
+    Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
+      configurable: true, value() { this.setAttribute("open", ""); },
+    });
+    try {
+      await abrirConsulta();
+      const fila = screen.getByRole("button", { name: "RAD-001" }).closest("tr");
+      await act(async () => fireEvent.click(within(fila).getByRole("button", { name: "Solicitar traslado" })));
+      const resumen = within(screen.getByRole("region", { name: "Radicado a trasladar" }));
+      expect(resumen.getByText("Asunto sintético")).toBeTruthy();
+      expect(resumen.getByText("Fecha límite").nextElementSibling.textContent).toBe(plazo);
+    } finally {
+      if (showModalOriginal) Object.defineProperty(HTMLDialogElement.prototype, "showModal", showModalOriginal);
+      else delete HTMLDialogElement.prototype.showModal;
+    }
+  });
+
   it("no ofrece cierre manual Enterado mientras hay un traslado pendiente", async () => {
     confirmarSesion.mockResolvedValue({ ...usuario, rol: "funcionario", dependencia_id: 3 });
     Object.assign(registrosSimulados[0], { traslado_pendiente: true, requiere_respuesta: 0 });

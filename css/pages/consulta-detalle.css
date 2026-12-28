@@ -193,7 +193,7 @@
   background: #fffbeb;
 }
 
-#modal-detalle .semaforo {
+:is(#modal-detalle, .traslado-solicitud) .semaforo {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
@@ -205,26 +205,26 @@
   line-height: 1.4;
 }
 
-#modal-detalle .semaforo__dot {
+:is(#modal-detalle, .traslado-solicitud) .semaforo__dot {
   flex: 0 0 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
   background: currentcolor;
 }
 
-#modal-detalle .semaforo--verde {
+:is(#modal-detalle, .traslado-solicitud) .semaforo--verde {
   border-color: #86efac;
   background: #dcfce7;
   color: #166534;
 }
 
-#modal-detalle .semaforo--amarillo {
+:is(#modal-detalle, .traslado-solicitud) .semaforo--amarillo {
   border-color: #fcd34d;
   background: #fef3c7;
   color: #854d0e;
 }
 
-#modal-detalle .semaforo--rojo {
+:is(#modal-detalle, .traslado-solicitud) .semaforo--rojo {
   border-color: #fca5a5;
   background: #fee2e2;
   color: #991b1b;
