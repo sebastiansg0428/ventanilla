@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import {
   ADMIN_USER,
+  DETALLES,
   FUNCIONARIO_USER,
   assertAllowedCalls,
   assertNoHorizontalOverflow,
@@ -270,6 +271,41 @@ test("consulta muestra detalle y permite cerrarlo sin llamadas fuera del contrat
     /^GET \/api\/radicados\/[^/]+\/traslados\/resumen$/,
   ]);
 });
+
+for (const caso of Object.keys(DETALLES)) {
+  test(`el detalle distribuye un radicado ${caso} sin desbordarse`, async ({ page }, testInfo) => {
+    await mockApi(page, { user: ADMIN_USER, detalle: caso });
+    await page.goto("/consultar.html");
+    await page.getByRole("button", { name: /RAD-20261124-0001/ }).first().click();
+    const modal = page.getByRole("dialog", { name: /Detalle del radicado/ });
+    await expect(modal.getByRole("button", { name: "Ver Anexo.pdf" })).toBeVisible();
+    await expect(modal.getByRole("button", { name: "Cargar eventos anteriores" })).toBeVisible();
+    await assertWithinViewport(page, modal);
+    await assertNoHorizontalOverflow(page);
+
+    const contenido = modal.locator(".modal-content");
+    const lateral = modal.locator(".detalle-lateral");
+    for (const zona of [contenido, lateral]) {
+      expect(await zona.evaluate((nodo) => nodo.scrollWidth <= nodo.clientWidth)).toBe(true);
+    }
+    const cajaLateral = await lateral.boundingBox();
+    const cajaPrincipal = await modal.locator(".detalle-principal").boundingBox();
+    const dosColumnas = page.viewportSize().width >= 900;
+    if (dosColumnas) {
+      expect(cajaLateral.x).toBeGreaterThan(cajaPrincipal.x + cajaPrincipal.width);
+    } else {
+      expect(cajaPrincipal.y).toBeGreaterThanOrEqual(cajaLateral.y + cajaLateral.height);
+    }
+    await testInfo.attach(`detalle-${caso}`, { body: await page.screenshot(), contentType: "image/png" });
+
+    await contenido.evaluate((nodo) => nodo.scrollTo(0, nodo.scrollHeight));
+    await testInfo.attach(`detalle-${caso}-final`, { body: await page.screenshot(), contentType: "image/png" });
+    if (dosColumnas) await expect(modal.getByText("Fecha límite", { exact: true }).first()).toBeInViewport();
+    await assertVisibleFocus(page, modal.getByRole("button", { name: "Cargar eventos anteriores" }));
+    await page.keyboard.press("Escape");
+    await expect(modal).toBeHidden();
+  });
+}
 
 test("consulta genera y visualiza el comprobante", async ({ page }) => {
   const calls = await mockApi(page, { user: ADMIN_USER });

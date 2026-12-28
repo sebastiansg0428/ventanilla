@@ -26,6 +26,7 @@ import {
 import {
   obtenerFechaBogota,
   obtenerDiaRadicacion,
+  formatearFechaDia,
   formatearFechaRadicacion,
   formatearFechaHoraLocalBogota,
   formatearFechaHoraUtcBogota,
@@ -278,6 +279,18 @@ function presentarMinutoEvento(evento) {
     minute: "2-digit",
   }).format(fecha)} · Bogotá`;
 }
+const COLORES_SEMAFORO = {
+  completado: "verde",
+  a_tiempo: "verde",
+  alerta: "amarillo",
+  vencido: "rojo",
+};
+const claseSemaforo = (semaforo) =>
+  `semaforo semaforo--${COLORES_SEMAFORO[semaforo?.nivel] || "sin-calcular"}${semaforo?.nivel === "completado" ? " semaforo--completado" : ""}`;
+// Sin plazo que vigilar, o sin dato del servidor, el detalle omite el semáforo.
+const mostrarSemaforoDetalle = (radicado) =>
+  requiereRespuesta(radicado) &&
+  Boolean(COLORES_SEMAFORO[radicado.semaforo?.nivel] && radicado.semaforo.texto);
 const claseEstadoDetalle = (estado) =>
   normalizarTexto(estado || "Recibido").replace(/[^a-z0-9]+/g, "-");
 const presentarTipoRecepcion = (tipo) => {
@@ -1509,7 +1522,7 @@ function VistaConsultaRadicados({ usuario }) {
         url: "",
         documentos,
         estado: documentos.length
-          ? `${documentos.length} documento(s) disponible(s).`
+          ? `${documentos.length} ${documentos.length === 1 ? "documento disponible" : "documentos disponibles"}.`
           : "Este radicado no tiene documentos adjuntos.",
       });
     } catch (error) {
@@ -2574,7 +2587,7 @@ function VistaConsultaRadicados({ usuario }) {
                         </CeldaAdaptable>
                         <CeldaAdaptable etiqueta="Semáforo">
                           <span
-                            className={`semaforo semaforo--${radicado.semaforo?.nivel === "completado" ? "verde" : radicado.semaforo?.nivel === "vencido" ? "rojo" : radicado.semaforo?.nivel === "alerta" ? "amarillo" : radicado.semaforo?.nivel === "a_tiempo" ? "verde" : "sin-calcular"}${radicado.semaforo?.nivel === "completado" ? " semaforo--completado" : ""}`}
+                            className={claseSemaforo(radicado.semaforo)}
                           >
                             <i className="semaforo__dot" />
                             {radicado.semaforo?.texto || "Sin calcular"}
@@ -2937,7 +2950,10 @@ function VistaConsultaRadicados({ usuario }) {
                 ref={tituloDetalle}
                 tabIndex={-1}
               >
-                Detalle del radicado: {radicadoSeleccionado.numero_radicado}
+                Detalle del radicado:{" "}
+                <span className="detalle-numero">
+                  {radicadoSeleccionado.numero_radicado}
+                </span>
               </h2>
               <button
                 type="button"
@@ -2950,72 +2966,6 @@ function VistaConsultaRadicados({ usuario }) {
             </div>
             <div className="modal-content">
               <section
-                className="detalle-resumen"
-                aria-label="Resumen del radicado"
-              >
-                <CampoDetalle etiqueta="Estado">
-                  <span
-                    className={`detalle-badge detalle-badge--estado-${claseEstadoDetalle(radicadoSeleccionado.estado)}`}
-                  >
-                    {radicadoSeleccionado.estado || "Recibido"}
-                  </span>
-                </CampoDetalle>
-                <CampoDetalle
-                  etiqueta={
-                    esGlobal(radicadoSeleccionado)
-                      ? "Destino compartido"
-                      : "Dependencia responsable actual"
-                  }
-                  valor={
-                    esGlobal(radicadoSeleccionado)
-                      ? "Todas las dependencias asignadas"
-                      : radicadoSeleccionado.dependencia_destino
-                  }
-                />
-                {esGlobal(radicadoSeleccionado) && (
-                  <CampoDetalle
-                    etiqueta="Seguimiento mostrado"
-                    valor={
-                      radicadoSeleccionado.seguimiento_dependencia_nombre ||
-                      "Cada dependencia tiene su propio estado y respuesta"
-                    }
-                  />
-                )}
-                <CampoDetalle etiqueta="Requisito de respuesta">
-                  <span
-                    className={`detalle-badge ${requiereRespuesta(radicadoSeleccionado) ? "detalle-badge--requiere" : "detalle-badge--no-requiere"}`}
-                  >
-                    {requiereRespuesta(radicadoSeleccionado)
-                      ? "Requiere respuesta"
-                      : "No requiere respuesta"}
-                  </span>
-                </CampoDetalle>
-                <CampoDetalle
-                  etiqueta="Fecha de radicación"
-                  valor={formatearFechaRadicacion(radicadoSeleccionado)}
-                />
-                <CampoDetalle
-                  etiqueta="Fecha límite"
-                  valor={
-                    requiereRespuesta(radicadoSeleccionado)
-                      ? radicadoSeleccionado.fecha_limite_actual
-                      : "No aplica"
-                  }
-                />
-                <CampoDetalle
-                  etiqueta="Tiempo de respuesta"
-                  valor={radicadoSeleccionado.tiempo_de_respuesta}
-                />
-                {radicadoSeleccionado.fecha_enterado && (
-                  <CampoDetalle
-                    etiqueta="Fecha de enterado"
-                    valor={formatearFechaHoraLocalBogota(
-                      radicadoSeleccionado.fecha_enterado,
-                    )}
-                  />
-                )}
-              </section>
-              <section
                 className="detalle-seccion detalle-asunto-seccion"
                 aria-labelledby="detalle-asunto-titulo"
               >
@@ -3025,505 +2975,590 @@ function VistaConsultaRadicados({ usuario }) {
                     "Asunto no registrado."}
                 </p>
               </section>
-              <section
-                className="detalle-seccion"
-                aria-labelledby="detalle-remitente-titulo"
-              >
-                <h3 id="detalle-remitente-titulo">Remitente</h3>
-                <div className="detalle-grid">
+              <div className="detalle-lateral">
+                <section
+                  className="detalle-resumen"
+                  aria-label="Resumen del radicado"
+                >
+                  <CampoDetalle etiqueta="Fecha límite" clase="detalle-plazo">
+                    {requiereRespuesta(radicadoSeleccionado)
+                      ? formatearFechaDia(
+                          radicadoSeleccionado.fecha_limite_actual,
+                        )
+                      : "No aplica"}{" "}
+                    {mostrarSemaforoDetalle(radicadoSeleccionado) && (
+                      <span
+                        className={claseSemaforo(radicadoSeleccionado.semaforo)}
+                      >
+                        <i className="semaforo__dot" aria-hidden="true" />
+                        {radicadoSeleccionado.semaforo.texto}
+                      </span>
+                    )}
+                  </CampoDetalle>
+                  <CampoDetalle etiqueta="Estado">
+                    <span
+                      className={`detalle-badge detalle-badge--estado-${claseEstadoDetalle(radicadoSeleccionado.estado)}`}
+                    >
+                      {radicadoSeleccionado.estado || "Recibido"}
+                    </span>
+                  </CampoDetalle>
                   <CampoDetalle
-                    etiqueta="Remitente"
-                    valor={radicadoSeleccionado.remitente_nombre}
-                  />
-                  <CampoDetalle
-                    etiqueta="Documento"
+                    etiqueta={
+                      esGlobal(radicadoSeleccionado)
+                        ? "Destino compartido"
+                        : "Dependencia responsable actual"
+                    }
                     valor={
-                      radicadoSeleccionado.remitente_documento ||
-                      radicadoSeleccionado.remitente_nit
+                      esGlobal(radicadoSeleccionado)
+                        ? "Todas las dependencias asignadas"
+                        : radicadoSeleccionado.dependencia_destino
                     }
                   />
-                  {radicadoSeleccionado.tipo_comunicacion === "Externa" && (
-                    <>
-                      <CampoDetalle
-                        etiqueta="Tipo de persona"
-                        valor={
-                          radicadoSeleccionado.remitente_tipo_persona ===
-                          "juridica"
-                            ? "Jurídica"
-                            : radicadoSeleccionado.remitente_tipo_persona ===
-                                "natural"
-                              ? "Natural"
-                              : "No registrado"
-                        }
-                      />
-                      <CampoDetalle
-                        etiqueta="Entidad / razón social"
-                        valor={radicadoSeleccionado.remitente_entidad}
-                      />
-                      <CampoDetalle
-                        etiqueta="NIT"
-                        valor={radicadoSeleccionado.remitente_nit}
-                      />
-                    </>
-                  )}
-                  <CampoDetalle
-                    etiqueta="Teléfono"
-                    valor={radicadoSeleccionado.remitente_telefono}
-                  />
-                  <CampoDetalle
-                    etiqueta="Correo"
-                    valor={radicadoSeleccionado.remitente_email}
-                  />
-                </div>
-              </section>
-              <section
-                className="detalle-seccion"
-                aria-labelledby="detalle-tramite-titulo"
-              >
-                <h3 id="detalle-tramite-titulo">Trámite</h3>
-                <div className="detalle-grid">
-                  <CampoDetalle
-                    etiqueta="Clase de comunicación"
-                    valor={radicadoSeleccionado.tipo_comunicacion}
-                  />
-                  {radicadoSeleccionado.tipo_comunicacion === "Interna" && (
+                  {esGlobal(radicadoSeleccionado) && (
                     <CampoDetalle
-                      etiqueta="Dependencia remitente"
+                      etiqueta="Seguimiento mostrado"
                       valor={
-                        radicadoSeleccionado.dependencia_remitente ||
-                        "No registrada"
+                        radicadoSeleccionado.seguimiento_dependencia_nombre ||
+                        "Cada dependencia tiene su propio estado y respuesta"
                       }
                     />
                   )}
+                  <CampoDetalle etiqueta="Requisito de respuesta">
+                    <span
+                      className={`detalle-badge ${requiereRespuesta(radicadoSeleccionado) ? "detalle-badge--requiere" : "detalle-badge--no-requiere"}`}
+                    >
+                      {requiereRespuesta(radicadoSeleccionado)
+                        ? "Requiere respuesta"
+                        : "No requiere respuesta"}
+                    </span>
+                  </CampoDetalle>
                   <CampoDetalle
-                    etiqueta="Tipo de trámite"
-                    valor={radicadoSeleccionado.tipo_tramite}
+                    etiqueta="Fecha de radicación"
+                    valor={formatearFechaRadicacion(radicadoSeleccionado)}
                   />
                   <CampoDetalle
-                    etiqueta="Fundamento legal"
-                    valor={radicadoSeleccionado.fundamento_legal_aplicado}
-                    ancho
+                    etiqueta="Tiempo de respuesta"
+                    valor={radicadoSeleccionado.tiempo_de_respuesta}
                   />
-                </div>
-              </section>
-              <section
-                className="detalle-seccion detalle-documentos"
-                aria-labelledby="detalle-documentos-titulo"
-              >
-                <h3 id="detalle-documentos-titulo">Documentos adjuntos</h3>
-                <p role="status">{archivoAdjunto.estado}</p>
-                {archivoAdjunto.documentos.map((documento) => (
-                  <p key={documento.id}>
-                    <button
-                      type="button"
-                      onClick={() => abrirDocumentoAdjunto(documento)}
-                    >
-                      Ver {documento.nombre_archivo || "archivo PDF"}
-                    </button>
-                  </p>
-                ))}
-                {archivoAdjunto.url && (
-                  <>
-                    <a
-                      href={archivoAdjunto.url}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Abrir PDF en otra pestaña
-                    </a>
-                    <iframe
-                      title="Documento adjunto"
-                      src={archivoAdjunto.url}
+                  {radicadoSeleccionado.fecha_enterado && (
+                    <CampoDetalle
+                      etiqueta="Fecha de enterado"
+                      valor={formatearFechaHoraLocalBogota(
+                        radicadoSeleccionado.fecha_enterado,
+                      )}
                     />
-                  </>
-                )}
-              </section>
-              <section
-                className="detalle-seccion detalle-historial"
-                aria-labelledby="historial-radicado-titulo"
-              >
-                <h3 id="historial-radicado-titulo">Historial de actuaciones</h3>
-                <ResumenTraslados
-                  key={radicadoSeleccionado.numero_radicado}
-                  numero={radicadoSeleccionado.numero_radicado}
-                />
-                <p className="timeline-ayuda">
-                  Registros cargados en orden de registro, del más antiguo al
-                  más reciente. Las fechas nuevas se muestran en hora de Bogotá.
-                  Puedes cargar eventos anteriores si hay más historial.
-                </p>
-                {historial.error && <p role="alert">{historial.error}</p>}
-                {historial.cargando && historial.eventos.length === 0 && (
-                  <p role="status">Cargando historial…</p>
-                )}
-                {!historial.cargando &&
-                  !historial.error &&
-                  historial.eventos.length === 0 && (
-                    <p>No hay eventos de trazabilidad registrados.</p>
                   )}
-                {historial.eventos.length > 0 && (
-                  <ol
-                    className="radicado-timeline"
-                    aria-label="Línea de tiempo del radicado"
-                  >
-                    {agruparEventos([...historial.eventos].reverse()).map(
-                      (grupo) => {
-                        return (
-                          <li
-                            key={grupo[0].id}
-                            className={
-                              grupo.length > 1 ? "timeline-grupo" : undefined
-                            }
-                          >
-                            <div className="timeline-cabecera">
-                              <time className="timeline-fecha">
-                                {presentarMinutoEvento(grupo[0])}
-                              </time>
-                              <p className="timeline-dato">
-                                <strong>Registrado por: </strong>
-                                {nombreActor(grupo[0])}
-                              </p>
-                              {grupo.length > 1 && (
-                                <p className="timeline-resumen-grupo">
-                                  {grupo.length} registros del mismo usuario en
-                                  este minuto. Cada evento conserva su hora; no
-                                  son necesariamente acciones manuales
-                                  separadas.
+                </section>
+                <section
+                  className="detalle-seccion"
+                  aria-labelledby="detalle-remitente-titulo"
+                >
+                  <h3 id="detalle-remitente-titulo">Remitente</h3>
+                  <div className="detalle-grid">
+                    <CampoDetalle
+                      etiqueta="Remitente"
+                      valor={radicadoSeleccionado.remitente_nombre}
+                    />
+                    <CampoDetalle
+                      etiqueta="Documento"
+                      valor={
+                        radicadoSeleccionado.remitente_documento ||
+                        radicadoSeleccionado.remitente_nit
+                      }
+                    />
+                    {radicadoSeleccionado.tipo_comunicacion === "Externa" && (
+                      <>
+                        <CampoDetalle
+                          etiqueta="Tipo de persona"
+                          valor={
+                            radicadoSeleccionado.remitente_tipo_persona ===
+                            "juridica"
+                              ? "Jurídica"
+                              : radicadoSeleccionado.remitente_tipo_persona ===
+                                  "natural"
+                                ? "Natural"
+                                : "No registrado"
+                          }
+                        />
+                        <CampoDetalle
+                          etiqueta="Entidad / razón social"
+                          valor={radicadoSeleccionado.remitente_entidad}
+                        />
+                        <CampoDetalle
+                          etiqueta="NIT"
+                          valor={radicadoSeleccionado.remitente_nit}
+                        />
+                      </>
+                    )}
+                    <CampoDetalle
+                      etiqueta="Teléfono"
+                      valor={radicadoSeleccionado.remitente_telefono}
+                    />
+                    <CampoDetalle
+                      etiqueta="Correo"
+                      valor={radicadoSeleccionado.remitente_email}
+                    />
+                  </div>
+                </section>
+                <section
+                  className="detalle-seccion"
+                  aria-labelledby="detalle-tramite-titulo"
+                >
+                  <h3 id="detalle-tramite-titulo">Trámite</h3>
+                  <div className="detalle-grid">
+                    <CampoDetalle
+                      etiqueta="Clase de comunicación"
+                      valor={radicadoSeleccionado.tipo_comunicacion}
+                    />
+                    {radicadoSeleccionado.tipo_comunicacion === "Interna" && (
+                      <CampoDetalle
+                        etiqueta="Dependencia remitente"
+                        valor={
+                          radicadoSeleccionado.dependencia_remitente ||
+                          "No registrada"
+                        }
+                      />
+                    )}
+                    <CampoDetalle
+                      etiqueta="Tipo de trámite"
+                      valor={radicadoSeleccionado.tipo_tramite}
+                    />
+                    <CampoDetalle
+                      etiqueta="Fundamento legal"
+                      valor={radicadoSeleccionado.fundamento_legal_aplicado}
+                      ancho
+                    />
+                  </div>
+                </section>
+              </div>
+              <div className="detalle-principal">
+                <section
+                  className="detalle-seccion detalle-documentos"
+                  aria-labelledby="detalle-documentos-titulo"
+                >
+                  <h3 id="detalle-documentos-titulo">Documentos adjuntos</h3>
+                  <p role="status">{archivoAdjunto.estado}</p>
+                  {archivoAdjunto.documentos.map((documento) => (
+                    <p key={documento.id}>
+                      <button
+                        type="button"
+                        onClick={() => abrirDocumentoAdjunto(documento)}
+                      >
+                        <span className="detalle-archivo-icono" aria-hidden="true">
+                          PDF
+                        </span>
+                        Ver {documento.nombre_archivo || "archivo PDF"}
+                      </button>
+                    </p>
+                  ))}
+                  {archivoAdjunto.url && (
+                    <>
+                      <a
+                        href={archivoAdjunto.url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Abrir PDF en otra pestaña
+                      </a>
+                      <iframe
+                        title="Documento adjunto"
+                        src={archivoAdjunto.url}
+                      />
+                    </>
+                  )}
+                </section>
+                <section
+                  className="detalle-seccion detalle-historial"
+                  aria-labelledby="historial-radicado-titulo"
+                >
+                  <h3 id="historial-radicado-titulo">Historial de actuaciones</h3>
+                  <ResumenTraslados
+                    key={radicadoSeleccionado.numero_radicado}
+                    numero={radicadoSeleccionado.numero_radicado}
+                  />
+                  <p className="timeline-ayuda">
+                    Registros cargados en orden de registro, del más antiguo al
+                    más reciente. Las fechas nuevas se muestran en hora de Bogotá.
+                    Puedes cargar eventos anteriores si hay más historial.
+                  </p>
+                  {historial.error && <p role="alert">{historial.error}</p>}
+                  {historial.cargando && historial.eventos.length === 0 && (
+                    <p role="status">Cargando historial…</p>
+                  )}
+                  {!historial.cargando &&
+                    !historial.error &&
+                    historial.eventos.length === 0 && (
+                      <p>No hay eventos de trazabilidad registrados.</p>
+                    )}
+                  {historial.eventos.length > 0 && (
+                    <ol
+                      className="radicado-timeline"
+                      aria-label="Línea de tiempo del radicado"
+                    >
+                      {agruparEventos([...historial.eventos].reverse()).map(
+                        (grupo) => {
+                          return (
+                            <li
+                              key={grupo[0].id}
+                              className={
+                                grupo.length > 1 ? "timeline-grupo" : undefined
+                              }
+                            >
+                              <div className="timeline-cabecera">
+                                <time className="timeline-fecha">
+                                  {presentarMinutoEvento(grupo[0])}
+                                </time>
+                                <p className="timeline-dato">
+                                  <strong>Registrado por: </strong>
+                                  {nombreActor(grupo[0])}
                                 </p>
-                              )}
-                            </div>
-                            <ul className="timeline-subeventos">
-                              {unificarEventosEntrega(grupo).map((evento) => (
-                                <li key={evento.id}>
-                                  <article
-                                    className={`timeline-evento${evento.event_type === "entrega_acreditada" ? " timeline-evento--entrega-final" : ""}${evento.event_type === "entrega_estado_restaurado" ? " timeline-evento--entrega-anulada" : ""}${evento.event_type === "respuesta_interna_abierta" ? " timeline-evento--entrega-interna" : ""}${esCierreInformativo(evento, radicadoSeleccionado) ? " timeline-evento--informativo-finalizado" : ""}`}
-                                  >
-                                    <h4>
-                                      {esCierreInformativo(
-                                        evento,
-                                        radicadoSeleccionado,
-                                      )
-                                        ? "Trámite informativo enterado"
-                                        : ETIQUETAS_EVENTO[evento.event_type] ||
-                                          (evento.campo_modificado === "estado"
-                                            ? "Cambio de estado histórico"
-                                            : "Evento histórico")}
-                                    </h4>
-                                    <time className="timeline-fecha">
-                                      {presentarFechaEvento(evento)}
-                                    </time>
-                                    {esEventoEntrega(evento) ? (
-                                      <p className="timeline-dato timeline-responsable-entrega">
-                                        <strong>
-                                          Responsable de la actuación:{" "}
-                                        </strong>
-                                        {nombreActor(evento)}
-                                        {evento.actor_role && (
-                                          <>
-                                            {" "}
-                                            ·{" "}
-                                            {ETIQUETAS_ROL[evento.actor_role] ||
-                                              evento.actor_role}
-                                          </>
-                                        )}
-                                      </p>
-                                    ) : (
-                                      <p className="timeline-dato">
-                                        <strong>
-                                          {esCierreInformativo(
-                                            evento,
-                                            radicadoSeleccionado,
-                                          )
-                                            ? "Dependencia que confirmó Enterado"
-                                            : CONTEXTO_DEPENDENCIA[
-                                                evento.event_type
-                                              ] ||
-                                              "Dependencia asociada al evento"}
-                                          :
-                                        </strong>{" "}
-                                        {evento.dependencia_nombre ||
-                                          "No registrada en este evento"}
-                                      </p>
-                                    )}
-                                    {evento.event_type ===
-                                      "respuesta_interna_abierta" &&
-                                      evento.actor_role && (
+                                {grupo.length > 1 && (
+                                  <p className="timeline-resumen-grupo">
+                                    {grupo.length} registros del mismo usuario en
+                                    este minuto. Cada evento conserva su hora; no
+                                    son necesariamente acciones manuales
+                                    separadas.
+                                  </p>
+                                )}
+                              </div>
+                              <ul className="timeline-subeventos">
+                                {unificarEventosEntrega(grupo).map((evento) => (
+                                  <li key={evento.id}>
+                                    <article
+                                      className={`timeline-evento${evento.event_type === "entrega_acreditada" ? " timeline-evento--entrega-final" : ""}${evento.event_type === "entrega_estado_restaurado" ? " timeline-evento--entrega-anulada" : ""}${evento.event_type === "respuesta_interna_abierta" ? " timeline-evento--entrega-interna" : ""}${esCierreInformativo(evento, radicadoSeleccionado) ? " timeline-evento--informativo-finalizado" : ""}`}
+                                    >
+                                      <h4>
+                                        {esCierreInformativo(
+                                          evento,
+                                          radicadoSeleccionado,
+                                        )
+                                          ? "Trámite informativo enterado"
+                                          : ETIQUETAS_EVENTO[evento.event_type] ||
+                                            (evento.campo_modificado === "estado"
+                                              ? "Cambio de estado histórico"
+                                              : "Evento histórico")}
+                                      </h4>
+                                      <time className="timeline-fecha">
+                                        {presentarFechaEvento(evento)}
+                                      </time>
+                                      {esEventoEntrega(evento) ? (
                                         <p className="timeline-dato timeline-responsable-entrega">
                                           <strong>
-                                            Responsable de la apertura:{" "}
+                                            Responsable de la actuación:{" "}
                                           </strong>
-                                          {nombreActor(evento)} ·{" "}
-                                          {ETIQUETAS_ROL[evento.actor_role] ||
-                                            evento.actor_role}
-                                        </p>
-                                      )}
-                                    {evento.event_type ===
-                                      "regla_respuesta_aplicada" && (
-                                      <p className="timeline-automatico">
-                                        Registro automático: el sistema aplicó
-                                        la regla del trámite al guardar el
-                                        radicado; no es una respuesta enviada.
-                                      </p>
-                                    )}
-                                    <p className="timeline-descripcion">
-                                      {esCierreInformativo(
-                                        evento,
-                                        radicadoSeleccionado,
-                                      )
-                                        ? "La dependencia destinataria abrió el documento y confirmó que quedó enterada."
-                                        : evento.event_type ===
-                                            "respuesta_interna_abierta"
-                                          ? DESCRIPCIONES_EVENTO.respuesta_interna_abierta
-                                          : evento.event_type ===
-                                                "entrega_acreditada" &&
-                                              evento.entrega_unificada
-                                            ? DESCRIPCIONES_EVENTO.entrega_acreditada
-                                            : evento.event_type ===
-                                                  "entrega_estado_restaurado" &&
-                                                evento.entrega_unificada
-                                              ? DESCRIPCIONES_EVENTO.entrega_anulada
-                                              : evento.motivo ||
-                                                DESCRIPCIONES_EVENTO[
-                                                  evento.event_type
-                                                ] ||
-                                                "Registro conservado del historial del expediente."}
-                                    </p>
-                                    {evento.event_type ===
-                                      "respuesta_interna_abierta" && (
-                                      <>
-                                        <p className="timeline-dato">
-                                          <strong>
-                                            Canal de recepción del
-                                            radicado:{" "}
-                                          </strong>
-                                          {presentarTipoRecepcion(
-                                            radicadoSeleccionado.tipo_recepcion,
+                                          {nombreActor(evento)}
+                                          {evento.actor_role && (
+                                            <>
+                                              {" "}
+                                              ·{" "}
+                                              {ETIQUETAS_ROL[evento.actor_role] ||
+                                                evento.actor_role}
+                                            </>
                                           )}
                                         </p>
+                                      ) : (
                                         <p className="timeline-dato">
                                           <strong>
-                                            Apertura de la respuesta:{" "}
-                                          </strong>
-                                          registrada en la aplicación web
-                                        </p>
-                                      </>
-                                    )}
-                                    {evento.motivo_actuacion_entrega && (
-                                      <p className="timeline-detalle-entrega">
-                                        <strong>Actuación registrada: </strong>
-                                        {evento.motivo_actuacion_entrega}
-                                      </p>
-                                    )}
-                                    {(evento.event_type === "estado_cambiado" ||
-                                      evento.event_type ===
-                                        "respuesta_enviada" ||
-                                      evento.event_type ===
-                                        "entrega_acreditada" ||
-                                      evento.event_type ===
-                                        "entrega_estado_restaurado" ||
-                                      evento.event_type ===
-                                        "respuesta_interna_abierta" ||
-                                      evento.campo_modificado === "estado") &&
-                                      (evento.valor_anterior ||
-                                        evento.event_type ===
-                                          "entrega_acreditada" ||
-                                        evento.event_type ===
-                                          "entrega_estado_restaurado" ||
-                                        evento.event_type ===
-                                          "respuesta_interna_abierta" ||
-                                        esCierreInformativo(
-                                          evento,
-                                          radicadoSeleccionado,
-                                        )) &&
-                                      (evento.valor_nuevo ||
-                                        evento.event_type ===
-                                          "entrega_acreditada" ||
-                                        evento.event_type ===
-                                          "entrega_estado_restaurado" ||
-                                        evento.event_type ===
-                                          "respuesta_interna_abierta" ||
-                                        esCierreInformativo(
-                                          evento,
-                                          radicadoSeleccionado,
-                                        )) && (
-                                        <p className="timeline-cambio">
-                                          <strong>Estado del radicado: </strong>
-                                          {evento.valor_anterior ||
-                                            (esCierreInformativo(
+                                            {esCierreInformativo(
                                               evento,
                                               radicadoSeleccionado,
                                             )
-                                              ? "Recibido"
-                                              : evento.event_type ===
-                                                    "entrega_acreditada" ||
-                                                  evento.event_type ===
-                                                    "respuesta_interna_abierta"
-                                                ? "Respondido"
-                                                : "Entregado")}{" "}
-                                          →{" "}
-                                          {evento.valor_nuevo ||
-                                            (esCierreInformativo(
-                                              evento,
-                                              radicadoSeleccionado,
-                                            )
-                                              ? "Enterado"
-                                              : evento.event_type ===
-                                                    "entrega_acreditada" ||
-                                                  evento.event_type ===
-                                                    "respuesta_interna_abierta"
-                                                ? "Entregado"
-                                                : "Respondido")}
+                                              ? "Dependencia que confirmó Enterado"
+                                              : CONTEXTO_DEPENDENCIA[
+                                                  evento.event_type
+                                                ] ||
+                                                "Dependencia asociada al evento"}
+                                            :
+                                          </strong>{" "}
+                                          {evento.dependencia_nombre ||
+                                            "No registrada en este evento"}
                                         </p>
                                       )}
-                                    {evento.event_type ===
-                                      "respuesta_enviada" &&
-                                      radicadoSeleccionado.tipo_comunicacion ===
-                                        "Externa" && (
-                                        <p className="timeline-aclaracion-evento">
-                                          Se guardó la respuesta institucional.
-                                          Este evento no acredita su envío ni su
-                                          entrega al destinatario.
-                                        </p>
-                                      )}
-                                    {evento.event_type ===
-                                      "termino_ampliado" && (
-                                      <p className="timeline-cambio">
-                                        <strong>Fecha límite: </strong>
-                                        {evento.valor_anterior ||
-                                          "No registrada"}{" "}
-                                        →{" "}
-                                        {evento.valor_nuevo || "No registrada"}
-                                      </p>
-                                    )}
-                                    {[
-                                      "traslado_solicitado",
-                                      "traslado_aprobado",
-                                    ].includes(evento.event_type) && (
-                                      <p className="timeline-cambio">
-                                        <strong>
-                                          {evento.event_type ===
-                                          "traslado_solicitado"
-                                            ? "Destino propuesto: "
-                                            : "Reasignación: "}
-                                        </strong>
-                                        {evento.valor_anterior} →{" "}
-                                        {evento.valor_nuevo}
-                                      </p>
-                                    )}
-                                  </article>
-                                </li>
-                              ))}
-                            </ul>
-                          </li>
-                        );
-                      },
-                    )}
-                  </ol>
-                )}
-                {historial.hayMas && (
-                  <button
-                    type="button"
-                    onClick={cargarMasHistorial}
-                    disabled={historial.cargando}
-                  >
-                    {historial.cargando
-                      ? "Cargando…"
-                      : "Cargar eventos anteriores"}
-                  </button>
-                )}
-                   {(trazabilidadPortal.error || trazabilidadPortal.eventos.length > 0) &&
-                     String(radicadoSeleccionado.tipo_comunicacion)
-                   .trim()
-                   .toLowerCase() === "externa" &&
-                   ["Respondido", "Entregado"].includes(
-                    String(radicadoSeleccionado.estado).trim(),
-                  ) && (
-                    <section
-                      className="detalle-trazabilidad-portal"
-                      aria-labelledby="trazabilidad-portal-titulo"
-                    >
-                      <h4 id="trazabilidad-portal-titulo">
-                        Descargas y acuses digitales
-                      </h4>
-                      {trazabilidadPortal.cargando && (
-                        <p role="status">
-                          Cargando descargas y acuses del portal…
-                        </p>
-                   )}
-                      {trazabilidadPortal.error && (
-                        <>
-                          <p role="alert">{trazabilidadPortal.error}</p>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const solicitud =
-                                ++solicitudTrazabilidadPortal.current;
-                              cargarTrazabilidadPortal(
-                                radicadoSeleccionado,
-                                solicitud,
-                              );
-                            }}
-                          >
-                            Reintentar consulta del portal
-                          </button>
-                        </>
-                      )}
-                      {!trazabilidadPortal.cargando &&
-                        !trazabilidadPortal.error &&
-                        trazabilidadPortal.eventos.length === 0 && (
-                          <p>
-                            Todavía no hay descargas ni acuses digitales
-                            registrados.
-                          </p>
-                        )}
-                      {trazabilidadPortal.eventos.length > 0 && (
-                        <ol
-                          className="radicado-timeline"
-                          aria-label="Descargas y acuses del portal web"
-                        >
-                          <li className="timeline-grupo">
-                            <div className="timeline-cabecera">
-                              <time className="timeline-fecha">
-                                {presentarMinutoEvento(
-                                  trazabilidadPortal.eventos[0],
-                                )}
-                              </time>
-                              <p className="timeline-dato">
-                                <strong>Registrado por: </strong>Ciudadano
-                              </p>
-                              <p className="timeline-dato">
-                                <strong>Canal: </strong>Portal web
-                              </p>
-                              <p className="timeline-resumen-grupo">
-                                La descarga y el acuse se muestran en el orden
-                                en que ocurrieron.
-                              </p>
-                            </div>
-                            <ul className="timeline-subeventos">
-                              {trazabilidadPortal.eventos.map(
-                                (evento, indice) => (
-                                  <li
-                                    key={`${evento.tipo}:${evento.ocurrido_en_utc}:${indice}`}
-                                  >
-                                    <article className="timeline-evento">
-                                      <h4>{evento.titulo}</h4>
-                                      <time className="timeline-fecha">
-                                        {formatearFechaHoraUtcBogota(
-                                          evento.ocurrido_en_utc,
-                                          { segundos: true },
+                                      {evento.event_type ===
+                                        "respuesta_interna_abierta" &&
+                                        evento.actor_role && (
+                                          <p className="timeline-dato timeline-responsable-entrega">
+                                            <strong>
+                                              Responsable de la apertura:{" "}
+                                            </strong>
+                                            {nombreActor(evento)} ·{" "}
+                                            {ETIQUETAS_ROL[evento.actor_role] ||
+                                              evento.actor_role}
+                                          </p>
                                         )}
-                                      </time>
+                                      {evento.event_type ===
+                                        "regla_respuesta_aplicada" && (
+                                        <p className="timeline-automatico">
+                                          Registro automático: el sistema aplicó
+                                          la regla del trámite al guardar el
+                                          radicado; no es una respuesta enviada.
+                                        </p>
+                                      )}
+                                      <p className="timeline-descripcion">
+                                        {esCierreInformativo(
+                                          evento,
+                                          radicadoSeleccionado,
+                                        )
+                                          ? "La dependencia destinataria abrió el documento y confirmó que quedó enterada."
+                                          : evento.event_type ===
+                                              "respuesta_interna_abierta"
+                                            ? DESCRIPCIONES_EVENTO.respuesta_interna_abierta
+                                            : evento.event_type ===
+                                                  "entrega_acreditada" &&
+                                                evento.entrega_unificada
+                                              ? DESCRIPCIONES_EVENTO.entrega_acreditada
+                                              : evento.event_type ===
+                                                    "entrega_estado_restaurado" &&
+                                                  evento.entrega_unificada
+                                                ? DESCRIPCIONES_EVENTO.entrega_anulada
+                                                : evento.motivo ||
+                                                  DESCRIPCIONES_EVENTO[
+                                                    evento.event_type
+                                                  ] ||
+                                                  "Registro conservado del historial del expediente."}
+                                      </p>
+                                      {evento.event_type ===
+                                        "respuesta_interna_abierta" && (
+                                        <>
+                                          <p className="timeline-dato">
+                                            <strong>
+                                              Canal de recepción del
+                                              radicado:{" "}
+                                            </strong>
+                                            {presentarTipoRecepcion(
+                                              radicadoSeleccionado.tipo_recepcion,
+                                            )}
+                                          </p>
+                                          <p className="timeline-dato">
+                                            <strong>
+                                              Apertura de la respuesta:{" "}
+                                            </strong>
+                                            registrada en la aplicación web
+                                          </p>
+                                        </>
+                                      )}
+                                      {evento.motivo_actuacion_entrega && (
+                                        <p className="timeline-detalle-entrega">
+                                          <strong>Actuación registrada: </strong>
+                                          {evento.motivo_actuacion_entrega}
+                                        </p>
+                                      )}
+                                      {(evento.event_type === "estado_cambiado" ||
+                                        evento.event_type ===
+                                          "respuesta_enviada" ||
+                                        evento.event_type ===
+                                          "entrega_acreditada" ||
+                                        evento.event_type ===
+                                          "entrega_estado_restaurado" ||
+                                        evento.event_type ===
+                                          "respuesta_interna_abierta" ||
+                                        evento.campo_modificado === "estado") &&
+                                        (evento.valor_anterior ||
+                                          evento.event_type ===
+                                            "entrega_acreditada" ||
+                                          evento.event_type ===
+                                            "entrega_estado_restaurado" ||
+                                          evento.event_type ===
+                                            "respuesta_interna_abierta" ||
+                                          esCierreInformativo(
+                                            evento,
+                                            radicadoSeleccionado,
+                                          )) &&
+                                        (evento.valor_nuevo ||
+                                          evento.event_type ===
+                                            "entrega_acreditada" ||
+                                          evento.event_type ===
+                                            "entrega_estado_restaurado" ||
+                                          evento.event_type ===
+                                            "respuesta_interna_abierta" ||
+                                          esCierreInformativo(
+                                            evento,
+                                            radicadoSeleccionado,
+                                          )) && (
+                                          <p className="timeline-cambio">
+                                            <strong>Estado del radicado: </strong>
+                                            {evento.valor_anterior ||
+                                              (esCierreInformativo(
+                                                evento,
+                                                radicadoSeleccionado,
+                                              )
+                                                ? "Recibido"
+                                                : evento.event_type ===
+                                                      "entrega_acreditada" ||
+                                                    evento.event_type ===
+                                                      "respuesta_interna_abierta"
+                                                  ? "Respondido"
+                                                  : "Entregado")}{" "}
+                                            →{" "}
+                                            {evento.valor_nuevo ||
+                                              (esCierreInformativo(
+                                                evento,
+                                                radicadoSeleccionado,
+                                              )
+                                                ? "Enterado"
+                                                : evento.event_type ===
+                                                      "entrega_acreditada" ||
+                                                    evento.event_type ===
+                                                      "respuesta_interna_abierta"
+                                                  ? "Entregado"
+                                                  : "Respondido")}
+                                          </p>
+                                        )}
+                                      {evento.event_type ===
+                                        "respuesta_enviada" &&
+                                        radicadoSeleccionado.tipo_comunicacion ===
+                                          "Externa" && (
+                                          <p className="timeline-aclaracion-evento">
+                                            Se guardó la respuesta institucional.
+                                            Este evento no acredita su envío ni su
+                                            entrega al destinatario.
+                                          </p>
+                                        )}
+                                      {evento.event_type ===
+                                        "termino_ampliado" && (
+                                        <p className="timeline-cambio">
+                                          <strong>Fecha límite: </strong>
+                                          {formatearFechaDia(
+                                            evento.valor_anterior,
+                                            "No registrada",
+                                          )}{" "}
+                                          →{" "}
+                                          {formatearFechaDia(
+                                            evento.valor_nuevo,
+                                            "No registrada",
+                                          )}
+                                        </p>
+                                      )}
+                                      {[
+                                        "traslado_solicitado",
+                                        "traslado_aprobado",
+                                      ].includes(evento.event_type) && (
+                                        <p className="timeline-cambio">
+                                          <strong>
+                                            {evento.event_type ===
+                                            "traslado_solicitado"
+                                              ? "Destino propuesto: "
+                                              : "Reasignación: "}
+                                          </strong>
+                                          {evento.valor_anterior} →{" "}
+                                          {evento.valor_nuevo}
+                                        </p>
+                                      )}
                                     </article>
                                   </li>
-                                ),
-                              )}
-                            </ul>
-                          </li>
-                        </ol>
+                                ))}
+                              </ul>
+                            </li>
+                          );
+                        },
                       )}
-                    </section>
+                    </ol>
                   )}
-              </section>
+                  {historial.hayMas && (
+                    <button
+                      type="button"
+                      onClick={cargarMasHistorial}
+                      disabled={historial.cargando}
+                    >
+                      {historial.cargando
+                        ? "Cargando…"
+                        : "Cargar eventos anteriores"}
+                    </button>
+                  )}
+                     {(trazabilidadPortal.error || trazabilidadPortal.eventos.length > 0) &&
+                       String(radicadoSeleccionado.tipo_comunicacion)
+                     .trim()
+                     .toLowerCase() === "externa" &&
+                     ["Respondido", "Entregado"].includes(
+                      String(radicadoSeleccionado.estado).trim(),
+                    ) && (
+                      <section
+                        className="detalle-trazabilidad-portal"
+                        aria-labelledby="trazabilidad-portal-titulo"
+                      >
+                        <h4 id="trazabilidad-portal-titulo">
+                          Descargas y acuses digitales
+                        </h4>
+                        {trazabilidadPortal.cargando && (
+                          <p role="status">
+                            Cargando descargas y acuses del portal…
+                          </p>
+                     )}
+                        {trazabilidadPortal.error && (
+                          <>
+                            <p role="alert">{trazabilidadPortal.error}</p>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const solicitud =
+                                  ++solicitudTrazabilidadPortal.current;
+                                cargarTrazabilidadPortal(
+                                  radicadoSeleccionado,
+                                  solicitud,
+                                );
+                              }}
+                            >
+                              Reintentar consulta del portal
+                            </button>
+                          </>
+                        )}
+                        {!trazabilidadPortal.cargando &&
+                          !trazabilidadPortal.error &&
+                          trazabilidadPortal.eventos.length === 0 && (
+                            <p>
+                              Todavía no hay descargas ni acuses digitales
+                              registrados.
+                            </p>
+                          )}
+                        {trazabilidadPortal.eventos.length > 0 && (
+                          <ol
+                            className="radicado-timeline"
+                            aria-label="Descargas y acuses del portal web"
+                          >
+                            <li className="timeline-grupo">
+                              <div className="timeline-cabecera">
+                                <time className="timeline-fecha">
+                                  {presentarMinutoEvento(
+                                    trazabilidadPortal.eventos[0],
+                                  )}
+                                </time>
+                                <p className="timeline-dato">
+                                  <strong>Registrado por: </strong>Ciudadano
+                                </p>
+                                <p className="timeline-dato">
+                                  <strong>Canal: </strong>Portal web
+                                </p>
+                                <p className="timeline-resumen-grupo">
+                                  La descarga y el acuse se muestran en el orden
+                                  en que ocurrieron.
+                                </p>
+                              </div>
+                              <ul className="timeline-subeventos">
+                                {trazabilidadPortal.eventos.map(
+                                  (evento, indice) => (
+                                    <li
+                                      key={`${evento.tipo}:${evento.ocurrido_en_utc}:${indice}`}
+                                    >
+                                      <article className="timeline-evento">
+                                        <h4>{evento.titulo}</h4>
+                                        <time className="timeline-fecha">
+                                          {formatearFechaHoraUtcBogota(
+                                            evento.ocurrido_en_utc,
+                                            { segundos: true },
+                                          )}
+                                        </time>
+                                      </article>
+                                    </li>
+                                  ),
+                                )}
+                              </ul>
+                            </li>
+                          </ol>
+                        )}
+                      </section>
+                    )}
+                </section>
+              </div>
             </div>
             <div className="modal-footer">
               <button type="button" onClick={cerrarDetalle}>
@@ -4307,9 +4342,11 @@ function VistaConsultaRadicados({ usuario }) {
   );
 }
 
-function CampoDetalle({ etiqueta, valor, ancho = false, children }) {
+function CampoDetalle({ etiqueta, valor, ancho = false, clase = "", children }) {
   return (
-    <div className={`modal-field${ancho ? " modal-field--ancho" : ""}`}>
+    <div
+      className={`modal-field${ancho ? " modal-field--ancho" : ""}${clase ? ` ${clase}` : ""}`}
+    >
       <strong>{etiqueta}</strong>
       <p>{children || valor || "No registrado"}</p>
     </div>

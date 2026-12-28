@@ -101,6 +101,56 @@ const RADICADO_ENVIADO = {
   radicado_dependencia_id: 1,
 };
 
+// Expediente sintético con textos largos, dos PDF e historial para revisar el detalle.
+const RADICADO_DETALLE = {
+  ...RADICADO,
+  tipo_comunicacion: "Externa",
+  tipo_tramite: "Petición general",
+  remitente_tipo_persona: "juridica",
+  remitente_entidad: "Asociación sintética de usuarios del acueducto veredal",
+  remitente_nit: "900000000-1",
+  remitente_email: "correspondencia.asociacion.visual@example.com",
+  fundamento_legal_aplicado: "Artículo 14 de la Ley 1437 de 2011, sustituido por la Ley 1755 de 2015.",
+  tiempo_de_respuesta: "15 días hábiles",
+  fecha_limite_actual: "2026-12-15",
+  semaforo: { nivel: "vencido", texto: "Vencido (3 días)" },
+};
+export const DETALLES = {
+  vencido: RADICADO_DETALLE,
+  entregado: { ...RADICADO_DETALLE, estado: "Entregado", semaforo: { nivel: "completado", texto: "Completado" } },
+  global: {
+    ...RADICADO_DETALLE, tipo_comunicacion: "Interna", dependencia_remitente: "Talento Humano",
+    destino_todas_dependencias: 1, dependencia_responsable_id: 8,
+    semaforo: { nivel: "alerta", texto: "Por vencer (2 días)" },
+  },
+  informativo: {
+    ...RADICADO_DETALLE, tipo_comunicacion: "Interna", dependencia_remitente: "Talento Humano",
+    requiere_respuesta: 0, estado: "Enterado", fecha_enterado: "2026-11-25 09:00:00",
+    fecha_limite_actual: null, tiempo_de_respuesta: "No requiere respuesta",
+    semaforo: { nivel: "completado", texto: "Enterado" },
+  },
+};
+const eventoDetalle = (id, event_type, ocurrido_en_utc, datos = {}) => ({
+  id, event_type, ocurrido_en_utc, actor_id: 1, actor_name: "Administrador Visual",
+  dependencia_nombre: "Oficina de Planeación", ...datos,
+});
+const HISTORIAL_DETALLE = [
+  eventoDetalle(1, "regla_respuesta_aplicada", "2026-11-24 15:15:00.000000", { dependencia_nombre: null }),
+  eventoDetalle(2, "radicado_creado", "2026-11-24 15:15:00.000000", { motivo: "Radicado recibido y registrado." }),
+  eventoDetalle(3, "radicado_asignado", "2026-11-24 15:15:00.000000"),
+  eventoDetalle(4, "documentos_radicado_adjuntados", "2026-11-24 15:15:00.000000"),
+  eventoDetalle(5, "termino_ampliado", "2026-11-27 14:00:00.000000", {
+    actor_id: 2, actor_name: "Funcionario Visual", valor_anterior: "2026-12-10", valor_nuevo: "2026-12-15",
+    motivo: "Ampliación justificada con un motivo sintético suficientemente largo para ocupar más de una línea en el historial.",
+  }),
+  eventoDetalle(6, "respuesta_enviada", "2026-12-01 16:00:00.000000", {
+    actor_id: 2, actor_name: "Funcionario Visual", valor_anterior: "En trámite", valor_nuevo: "Respondido",
+  }),
+  eventoDetalle(7, "entrega_acreditada", "2026-12-02 16:00:00.000000", {
+    actor_role: "ventanilla", valor_anterior: "Respondido", valor_nuevo: "Entregado",
+  }),
+];
+
 function jsonResponse(route, body, status = 200) {
   return route.fulfill({
     status,
@@ -121,6 +171,7 @@ export async function mockApi(page, {
   delivery = false,
   vencido = false,
   alertas = 0,
+  detalle = null,
 } = {}) {
   const calls = [];
   let trasladoPendiente = pendingTraslado ? {
@@ -303,6 +354,22 @@ export async function mockApi(page, {
         },
       });
     }
+    if (detalle && path.startsWith("/api/radicados/") && path.endsWith("/documentos")) {
+      return jsonResponse(route, { success: true, documentos: [
+        { id: 1, nombre_archivo: "Solicitud_original_con_un_nombre_de_archivo_bastante_largo_2026.pdf", ruta_archivo: "uno.pdf" },
+        { id: 2, nombre_archivo: "Anexo.pdf", ruta_archivo: "dos.pdf" },
+      ] });
+    }
+    if (detalle && path.startsWith("/api/radicados/") && path.endsWith("/historial")) {
+      const historial = HISTORIAL_DETALLE.slice(0, detalle === "entregado" ? 7 : 5).reverse();
+      return jsonResponse(route, { success: true, historial, next_cursor: 1, has_more: true });
+    }
+    if (detalle && path.startsWith("/api/radicados/") && path.endsWith("/entregas")) {
+      return jsonResponse(route, { success: true, eventos_portal: [
+        { tipo: "descarga", titulo: "PDF descargado: respuesta.pdf", ocurrido_en_utc: "2026-12-02 17:01:09.000000" },
+        { tipo: "acuse", titulo: "Recepción confirmada por portal web", ocurrido_en_utc: "2026-12-02 17:01:14.000000" },
+      ] });
+    }
     if (path.startsWith("/api/radicados/") && path.endsWith("/documentos")) {
       return jsonResponse(route, { success: true, documentos: [] });
     }
@@ -351,7 +418,7 @@ export async function mockApi(page, {
         : radicadoBase;
       const radicados = emptyRadicados ? [] : [vencido
         ? { ...radicadoFinal, semaforo: { nivel: "vencido", texto: "Vencido (3 días)" } }
-        : radicadoFinal];
+        : (detalle && !enviados ? DETALLES[detalle] : radicadoFinal)];
       return jsonResponse(route, {
         success: true,
         radicados,

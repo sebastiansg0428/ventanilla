@@ -241,7 +241,7 @@ competente.
 
 ## Detalle e historial de actuaciones
 
-El detalle organiza resumen, asunto, remitente, trámite, documentos e historial.
+El detalle organiza asunto, resumen, remitente, trámite, documentos e historial.
 La dependencia responsable **actual** del resumen no se atribuye a los eventos
 anteriores; los destinos globales conservan su seguimiento por dependencia.
 El diálogo tiene nombre accesible, foco inicial en el título y retorno al botón
@@ -670,9 +670,13 @@ de sesión. Las filas históricas anteriores a la migración 021 aparecen como
 eventos heredados y conservan su hora sin asumir que sea hora Bogotá. Los
 eventos nuevos se presentan en `America/Bogota`.
 
-El detalle inicia con un resumen (estado y requisito de respuesta como etiquetas
-de color, fecha de radicación, fecha límite y tiempo de respuesta) y organiza el
-resto en las secciones Remitente, Trámite, Asunto y Documentos adjuntos.
+El detalle inicia con el asunto. Una ficha reúne la fecha límite con el semáforo del
+servidor, el resumen (estado, requisito de respuesta, fecha de radicación y tiempo de
+respuesta), Remitente y Trámite. Después van Documentos adjuntos y el historial.
+Desde 900 px la ficha ocupa una columna a la derecha que permanece a la vista; en
+pantallas menores todo queda en una columna. El semáforo se omite si el radicado no
+requiere respuesta o el registro no lo trae. Consulta la spec
+[FE-098](specs/098-redisenio-detalle-radicado.md).
 
 Cada evento muestra acción, fecha y hora, descripción, actor y dependencia. Los
 cambios de estado y ampliaciones muestran sus valores anteriores y nuevos. Los

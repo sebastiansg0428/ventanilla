@@ -5,7 +5,7 @@ import { prepararEstilosDom } from "./helpers/estilos-dom.js";
 import { PaginaConsultaRadicados } from "../../src/paginas/ConsultaRadicados.jsx";
 import { confirmarSesion, solicitarApi } from "../../src/servicios/api.js";
 import { crearPdfComprobante } from "../../src/servicios/comprobante.js";
-import { formatearFechaRadicacion, obtenerDiaRadicacion, obtenerFechaBogota } from "../../src/servicios/fechas.js";
+import { formatearFechaDia, formatearFechaRadicacion, obtenerDiaRadicacion, obtenerFechaBogota } from "../../src/servicios/fechas.js";
 
 vi.mock("../../src/servicios/api.js", () => ({
   confirmarSesion: vi.fn(),
@@ -1311,6 +1311,73 @@ describe("consulta de radicados React", () => {
     expect(within(resumen).queryByText("Destino compartido")).toBeNull();
   });
 
+  describe("plazo y distribución del detalle", () => {
+    async function abrirDetalleCon(datos, documentos = []) {
+      const radicados = crearRadicados();
+      Object.assign(radicados[0], {
+        requiere_respuesta: 1, fecha_limite_actual: "2026-12-26", semaforo: undefined, ...datos,
+      });
+      const base = solicitarApi.getMockImplementation();
+      solicitarApi.mockImplementation(async (ruta, opciones) => {
+        if (ruta.startsWith("/api/radicados?")) return paginaRadicados(radicados, ruta);
+        if (ruta.endsWith("/documentos")) return respuestaJson({ documentos });
+        return base(ruta, opciones);
+      });
+      await abrirConsulta();
+      prepararDialogos();
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "RAD-001" })));
+      const modal = document.querySelector("#modal-detalle");
+      const resumen = within(modal).getByRole("region", { name: "Resumen del radicado" });
+      return { modal, resumen, plazo: within(resumen).getByText("Fecha límite").closest(".modal-field") };
+    }
+
+    it.each([
+      ["a_tiempo", "A tiempo (8 días)", "semaforo--verde"],
+      ["alerta", "Por vencer (2 días)", "semaforo--amarillo"],
+      ["vencido", "Vencido (3 días)", "semaforo--rojo"],
+      ["completado", "Completado", "semaforo--completado"],
+    ])("muestra el semáforo %s del servidor junto a la fecha límite", async (nivel, texto, clase) => {
+      const { plazo } = await abrirDetalleCon({ semaforo: { nivel, texto } });
+      expect(plazo.textContent).toContain(formatearFechaDia("2026-12-26"));
+      expect(plazo.textContent).not.toContain("2026-12-26");
+      expect(within(plazo).getByText(texto).className).toContain(clase);
+    });
+
+    it.each([
+      ["no llega el semáforo", {}, formatearFechaDia("2026-12-26")],
+      ["no hay término configurado", { semaforo: { nivel: "sin_termino", texto: "Sin término configurado" } },
+        formatearFechaDia("2026-12-26")],
+      ["no requiere respuesta", { requiere_respuesta: 0,
+        semaforo: { nivel: "completado", texto: "Enterado" } }, "No aplica"],
+      ["no hay fecha límite", { fecha_limite_actual: null }, "No registrado"],
+    ])("omite el semáforo del detalle si %s", async (_caso, datos, fecha) => {
+      const { plazo } = await abrirDetalleCon(datos);
+      expect(plazo.querySelector(".semaforo")).toBeNull();
+      expect(plazo.querySelector("p").textContent.trim()).toBe(fecha);
+    });
+
+    it("lee primero el asunto y el plazo, y deja documentos e historial después de la ficha", async () => {
+      const { modal, resumen, plazo } = await abrirDetalleCon({});
+      const contenido = modal.querySelector(".modal-content");
+      expect([...contenido.querySelectorAll("h3")].map((titulo) => titulo.textContent)).toEqual([
+        "Asunto", "Remitente", "Trámite", "Documentos adjuntos", "Historial de actuaciones",
+      ]);
+      expect(resumen.firstElementChild).toBe(plazo);
+      expect(resumen.closest(".detalle-lateral")).toBeTruthy();
+    });
+
+    it.each([
+      [["uno.pdf"], "1 documento disponible."],
+      [["uno.pdf", "dos.pdf"], "2 documentos disponibles."],
+    ])("cuenta los documentos adjuntos %j", async (nombres, texto) => {
+      const { modal } = await abrirDetalleCon({}, nombres.map((nombre, indice) => ({
+        id: indice + 1, nombre_archivo: nombre, ruta_archivo: nombre,
+      })));
+      expect(await within(modal).findByText(texto)).toBeTruthy();
+      expect(within(modal).getByRole("button", { name: "Ver uno.pdf" })).toBeTruthy();
+    });
+  });
+
   it("conserva columnas y acciones únicas en las tarjetas de radicados", async () => {
     await abrirConsulta();
     const tabla = screen.getByRole("table", { name: "Radicados" });
@@ -1993,7 +2060,7 @@ describe("consulta de radicados React", () => {
       .toEqual(["Regla de respuesta aplicada", "Radicado recibido", "Asignado a dependencia",
         "Documentos originales adjuntados", "Término ampliado", "Respuesta institucional registrada"]);
     expect(lista.textContent).toContain("Se adjuntaron 2 documento(s) PDF");
-    expect(lista.textContent).toContain("2026-10-28 → 2026-11-03");
+    expect(lista.textContent).toContain(`${formatearFechaDia("2026-10-28")} → ${formatearFechaDia("2026-11-03")}`);
     expect(lista.textContent).toContain("En trámite → Respondido");
     expect(lista.textContent).toContain("Este evento no acredita su envío ni su entrega");
     expect(lista.textContent).not.toContain('{"requiere_respuesta"');

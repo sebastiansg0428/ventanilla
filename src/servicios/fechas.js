@@ -44,6 +44,15 @@ export function formatearFechaRadicacion(radicado) {
   }).format(fecha) : "Fecha no válida";
 }
 
+// Fecha sin hora para plazos. Un valor histórico ilegible se muestra tal como llegó.
+export function formatearFechaDia(valor, vacio = "No registrado") {
+  if (faltaFecha(valor)) return vacio;
+  const fecha = convertirFechaBogota(valor);
+  return fecha ? new Intl.DateTimeFormat("es-CO", {
+    timeZone: ZONA, year: "numeric", month: "short", day: "numeric",
+  }).format(fecha) : String(valor);
+}
+
 export function formatearFechaHoraLocalBogota(valor, { segundos = false } = {}) {
   if (faltaFecha(valor)) return "Fecha no disponible";
   const fecha = convertirFechaBogota(valor);
