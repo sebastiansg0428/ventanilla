@@ -111,7 +111,8 @@ todo el ancho de la tabla, con la dependencia responsable en primer lugar.
 **Ver comprobante** abre, para todos los roles, una ventana de hasta 44rem de ancho
 y 92 % del alto. El PDF se pide ajustado al ancho (`#view=FitH`); el zoom final lo
 decide el visor del navegador. **Abrir PDF** lo abre en otra pestaña, como
-alternativa para celulares que no muestran el PDF dentro de la ventana.
+alternativa para celulares que no muestran el PDF dentro de la ventana. Si el
+navegador informa que no puede mostrarlo ahí, un aviso reemplaza la vista previa.
 
 ## Organización del código
 

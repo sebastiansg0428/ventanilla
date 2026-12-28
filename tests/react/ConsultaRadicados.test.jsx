@@ -1399,6 +1399,29 @@ describe("consulta de radicados React", () => {
     expect(output).toHaveBeenCalledWith("blob");
   });
 
+  it("reemplaza la vista previa por un aviso si el navegador no muestra PDF en la página", async () => {
+    Object.defineProperty(navigator, "pdfViewerEnabled", { value: false, configurable: true });
+    try {
+      crearPdfComprobante.mockResolvedValue({ output: () => new Blob(["PDF"]) });
+      simularUrlsBlob("blob:movil");
+      await abrirConsulta();
+      prepararDialogos();
+      const fila = screen.getByText("RAD-001", { selector: "button" }).closest("tr");
+      await act(async () => fireEvent.click(within(fila).getByRole("button", { name: "Ver comprobante" })));
+      const recibo = document.querySelector(".receipt-dialog");
+      expect(recibo.open).toBe(true);
+      expect(recibo.querySelector(".comprobante-aviso").textContent)
+        .toBe("Tu navegador no puede mostrar el PDF aquí. Usa Abrir PDF para verlo.");
+      expect(screen.queryByTitle("Vista previa del comprobante")).toBeNull();
+      expect(within(recibo).getByRole("link", { name: "Abrir PDF en otra pestaña" }).getAttribute("href")).toBe("blob:movil");
+      fireEvent.click(within(recibo).getByRole("button", { name: "Cerrar" }));
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:movil");
+      expect(recibo.querySelector(".comprobante-aviso")).toBeNull();
+    } finally {
+      delete navigator.pdfViewerEnabled;
+    }
+  });
+
   it("ignora un PDF que termina de generarse después de desmontar Consulta", async () => {
     let terminar;
     crearPdfComprobante.mockReset().mockImplementation(() => new Promise(resolve => { terminar = resolve; }));

@@ -721,6 +721,8 @@ function VistaConsultaRadicados({ usuario }) {
     error: "",
   });
   const [urlComprobante, setUrlComprobante] = useState("");
+  // Solo un false explícito indica que el navegador no muestra PDF dentro de la página.
+  const sinVisorPdf = navigator.pdfViewerEnabled === false;
   const [generandoComprobante, setGenerandoComprobante] = useState(false);
   const solicitudComprobante = useRef(0);
   const comprobanteEnProceso = useRef(false);
@@ -4259,7 +4261,7 @@ function VistaConsultaRadicados({ usuario }) {
 
       <dialog
         ref={dialogoComprobante}
-        className="receipt-dialog"
+        className={`receipt-dialog${sinVisorPdf ? " receipt-dialog--sin-visor" : ""}`}
         onClose={() => {
           if (!dialogoComprobante.current?.open) cerrarComprobante();
         }}
@@ -4288,7 +4290,12 @@ function VistaConsultaRadicados({ usuario }) {
             </button>
           </div>
         </div>
-        {urlComprobante && (
+        {urlComprobante && sinVisorPdf && (
+          <p className="comprobante-aviso">
+            Tu navegador no puede mostrar el PDF aquí. Usa <strong>Abrir PDF</strong> para verlo.
+          </p>
+        )}
+        {urlComprobante && !sinVisorPdf && (
           // FitH pide al visor de PDF ajustar la etiqueta al ancho de la ventana.
           <iframe
             title="Vista previa del comprobante"

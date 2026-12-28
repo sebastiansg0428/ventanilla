@@ -16,6 +16,18 @@
   flex-direction: column;
 }
 
+/* Sin visor de PDF en el navegador: la ventana se ajusta al aviso. */
+.receipt-dialog--sin-visor {
+  height: fit-content;
+}
+
+.receipt-dialog .comprobante-aviso {
+  margin: 0;
+  padding: 1.25rem 1rem;
+  color: #334155;
+  line-height: 1.5;
+}
+
 .receipt-dialog::backdrop {
   background: rgb(15 23 42 / 60%);
 }
