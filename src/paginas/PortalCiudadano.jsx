@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { PaisajeInstitucional } from "../componentes/Compartidos";
 import { solicitarApi } from "../servicios/api";
 import { convertirFechaBogota, formatearFechaHoraLocalBogota } from "../servicios/fechas.js";
 import { crearClaveIdempotencia } from "../servicios/idempotencia";
@@ -32,6 +33,33 @@ function normalizarRadicado(valor) {
     .slice(0, 17);
 }
 
+const ETIQUETAS_HITO = { completado: "Completado", actual: "En curso", pendiente: "Pendiente" };
+
+// Resume solo lo que el servidor ya hizo público. Una respuesta sin publicar cae
+// en el último caso para no revelarla.
+function describirSituacion(estado) {
+  if (estado.requiere_respuesta === false) return {
+    titulo: "Recibimos tu comunicación",
+    detalle: "Este radicado es informativo. Aquí puedes consultar su seguimiento; no tiene respuesta institucional ni acuse digital.",
+  };
+  if (estado.estado === "Entregado") return {
+    titulo: "Tu respuesta fue entregada",
+    detalle: "El trámite terminó. Abajo encuentras la fecha de cada paso.",
+  };
+  if (estado.respuesta_disponible && estado.documentos?.length) return {
+    titulo: "Tu respuesta está lista",
+    detalle: "Al descargar un PDF confirmamos automáticamente que recibiste la respuesta. No necesitas descargarlos todos.",
+  };
+  if (estado.respuesta_disponible) return {
+    titulo: "Tu respuesta fue emitida",
+    detalle: "No tiene documentos adjuntos. La confirmación digital no está disponible; coordina la entrega por un canal formal.",
+  };
+  return {
+    titulo: "Tu solicitud está en trámite",
+    detalle: "Todavía no hay una respuesta para descargar. Vuelve a consultar cuando quieras con tu radicado y tu PIN.",
+  };
+}
+
 export function PortalCiudadano() {
   const numeroInicial = useMemo(() => normalizarRadicado(new URLSearchParams(window.location.search).get("radicado") || ""), []);
   const [numero, setNumero] = useState(numeroInicial);
@@ -48,8 +76,14 @@ export function PortalCiudadano() {
   const resultadoRef = useRef(null);
   const resultadoTituloRef = useRef(null);
   const revelarResultado = useRef(false);
+  const campoPorEnfocar = useRef(null);
   const radicadoInput = useRef(null);
   const pinInput = useRef(null);
+
+  // El número del QR se usa una sola vez: al recargar, el formulario aparece vacío.
+  useEffect(() => {
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}?radicado`);
+  }, []);
 
   useEffect(() => {
     if (!estado || !revelarResultado.current) return undefined;
@@ -68,6 +102,14 @@ export function PortalCiudadano() {
     return undefined;
   }, [estado]);
 
+  // Al cerrar el resultado, el formulario vuelve a existir y recibe el foco.
+  useEffect(() => {
+    if (estado || !campoPorEnfocar.current) return;
+    const campo = campoPorEnfocar.current === "pin" ? pinInput.current : radicadoInput.current;
+    campoPorEnfocar.current = null;
+    campo?.focus();
+  }, [estado]);
+
   function limpiarPortal() {
     setToken("");
     setExpira("");
@@ -75,6 +117,20 @@ export function PortalCiudadano() {
     setMensaje("");
     revelarResultado.current = false;
     claveAcuse.current = null;
+  }
+
+  function consultarOtro() {
+    campoPorEnfocar.current = "radicado";
+    limpiarPortal();
+    setError("");
+    setNumero("");
+    setPin("");
+  }
+
+  function volverPorExpiracion() {
+    campoPorEnfocar.current = "pin";
+    limpiarPortal();
+    setPin("");
   }
 
   async function consultar(evento) {
@@ -109,6 +165,7 @@ export function PortalCiudadano() {
       setExpira(datos.expira_en || "");
       revelarResultado.current = true;
       setEstado(datos.estado);
+      setPin("");
     } catch (fallo) {
       setError(fallo.message);
     } finally {
@@ -131,7 +188,7 @@ export function PortalCiudadano() {
       setEstado(datos.estado);
     } catch (fallo) {
       setError(fallo.status === 401 ? "La consulta expiró. Ingresa de nuevo el PIN." : fallo.message);
-      if (fallo.status === 401) limpiarPortal();
+      if (fallo.status === 401) volverPorExpiracion();
     } finally {
       setCargando(false);
     }
@@ -161,7 +218,7 @@ export function PortalCiudadano() {
       return true;
     } catch (fallo) {
       setError(fallo.status === 401 ? "La consulta expiró. Ingresa de nuevo el PIN." : fallo.message);
-      if (fallo.status === 401) limpiarPortal();
+      if (fallo.status === 401) volverPorExpiracion();
       return false;
     } finally {
       setDescargandoId(null);
@@ -197,8 +254,7 @@ export function PortalCiudadano() {
     } catch (fallo) {
       setError(fallo.status === 401 ? "La consulta expiró. Ingresa de nuevo el PIN." : fallo.message);
       if (fallo.status === 401) {
-        claveAcuse.current = null;
-        limpiarPortal();
+        volverPorExpiracion();
       } else if (!errorIncierto(fallo)) {
         claveAcuse.current = null;
       }
@@ -225,108 +281,103 @@ export function PortalCiudadano() {
   const documentos = estado?.documentos || [];
   const fechaRecepcion = estado?.hitos?.find(hito => hito.codigo === "radicado_recibido")?.fecha;
 
-  return <>
-    <main className="portal-ciudadano pagina-contenido">
+  const situacion = estado ? describirSituacion(estado) : null;
+  const algunoDescargado = documentos.some(documento => documento.descargado);
+  const avisoError = error && <div className="portal-ciudadano-error" role="alert">{error}</div>;
+
+  return <div className="portal-ciudadano-pagina">
     <header className="portal-ciudadano-cabecera">
       <div className="portal-ciudadano-identidad">
-        <div className="portal-ciudadano-marca">
-          <span className="portal-ciudadano-marca-sello" aria-hidden="true">VU</span>
-          <div>
-            <p className="portal-ciudadano-institucion">Alcaldía Municipal</p>
-            <p className="portal-ciudadano-servicio">Ventanilla Única de Atención Ciudadana</p>
-          </div>
+        <img
+          className="portal-ciudadano-escudo"
+          src={`${import.meta.env.BASE_URL}img/escudo-miranda.png`}
+          alt="Escudo del municipio de Miranda"
+          width="350"
+          height="355"
+        />
+        <div>
+          <p className="portal-ciudadano-institucion">Alcaldía Municipal</p>
+          <p className="portal-ciudadano-servicio">Ventanilla Única de Atención Ciudadana</p>
         </div>
-        <span className="portal-ciudadano-insignia"><span aria-hidden="true">●</span> Consulta segura</span>
       </div>
-      <div className="portal-ciudadano-hero">
-        <div className="portal-ciudadano-hero-copy">
-          <p className="portal-ciudadano-antetitulo">GESTIÓN DOCUMENTAL · VENTANILLA ÚNICA</p>
-          <h1>Consulta ciudadana</h1>
-          <p className="portal-ciudadano-hero-resumen">Sigue el recorrido de tu solicitud, revisa sus hitos públicos y descarga la respuesta cuando esté disponible.</p>
-        </div>
-        <aside className="portal-ciudadano-ruta" aria-labelledby="portal-ruta-titulo">
-          <p id="portal-ruta-titulo" className="portal-ciudadano-ruta-titulo">Ruta de consulta</p>
-          <ol>
-            <li><span>01</span><div><strong>Ingresa</strong><small>Radicado y PIN del comprobante</small></div></li>
-            <li><span>02</span><div><strong>Revisa</strong><small>Hitos y estado del trámite</small></div></li>
-            <li><span>03</span><div><strong>Descarga</strong><small>La respuesta cuando esté publicada</small></div></li>
-          </ol>
-        </aside>
-      </div>
+      <PaisajeInstitucional />
     </header>
-    <section className="portal-ciudadano-acceso" aria-labelledby="portal-acceso-titulo">
-      <div className="portal-ciudadano-acceso-cabecera">
-        <p className="portal-ciudadano-antetitulo">ACCESO AL EXPEDIENTE</p>
-        <h2 id="portal-acceso-titulo">Ingresa tus datos de consulta</h2>
-        <p>Usa el número del radicado y el PIN que aparecen en tu comprobante. La sesión pública dura 15 minutos y no muestra notas internas.</p>
-      </div>
-      <div className="portal-ciudadano-acceso-cuerpo">
+    <main className={`portal-ciudadano pagina-contenido${estado ? " portal-ciudadano--resultado" : ""}`}>
+      <h1>Consulta tu radicado</h1>
+      {!estado && <section className="portal-ciudadano-acceso" aria-label="Datos de consulta">
+        <p className="portal-ciudadano-acceso-ayuda">Escribe los datos que aparecen en tu comprobante.</p>
         <form onSubmit={consultar} className="portal-ciudadano-form" noValidate>
-          <label htmlFor="portal-radicado">Número de radicado</label>
-          <input ref={radicadoInput} id="portal-radicado" value={numero} onChange={evento => setNumero(normalizarRadicado(evento.target.value))} required pattern="RAD-[0-9]{8}-[0-9]{4}" autoCapitalize="characters" spellCheck="false" placeholder="RAD-YYYYMMDD-NNNN" aria-describedby="portal-radicado-ayuda" />
-          <small id="portal-radicado-ayuda" className="portal-ciudadano-ayuda-radicado">
-            Revisa con cuidado la fecha y los últimos cuatro números del radicado.
-          </small>
-          <label htmlFor="portal-pin">PIN de consulta</label>
-          <input ref={pinInput} id="portal-pin" type="password" value={pin} onChange={evento => setPin(evento.target.value.replace(/\D/g, "").slice(0, 8))} inputMode="numeric" maxLength={8} pattern="[0-9]{8}" required placeholder="8 dígitos" />
+          <div className="portal-ciudadano-campo">
+            <label htmlFor="portal-radicado">Número de radicado</label>
+            <input ref={radicadoInput} id="portal-radicado" value={numero} onChange={evento => setNumero(normalizarRadicado(evento.target.value))} required pattern="RAD-[0-9]{8}-[0-9]{4}" autoCapitalize="characters" autoComplete="off" spellCheck="false" placeholder="RAD-YYYYMMDD-NNNN" aria-describedby="portal-radicado-ayuda" />
+            <small id="portal-radicado-ayuda" className="portal-ciudadano-ayuda-radicado">
+              Revisa con cuidado la fecha y los últimos cuatro números.
+            </small>
+          </div>
+          <div className="portal-ciudadano-campo">
+            <label htmlFor="portal-pin">PIN de consulta</label>
+            {/* one-time-code: el PIN no es una contraseña y el navegador no debe rellenarlo con una guardada. */}
+            <input ref={pinInput} id="portal-pin" type="password" value={pin} onChange={evento => setPin(evento.target.value.replace(/\D/g, "").slice(0, 8))} autoComplete="one-time-code" inputMode="numeric" maxLength={8} pattern="[0-9]{8}" required placeholder="8 dígitos" aria-describedby="portal-pin-ayuda" />
+          </div>
+          {avisoError}
           <button className="entregas-boton entregas-boton--primario" type="submit" disabled={cargando}>{cargando ? "Consultando…" : "Consultar estado"}</button>
         </form>
-        <aside className="portal-ciudadano-acceso-nota" aria-labelledby="portal-seguridad-titulo">
-          <p className="portal-ciudadano-acceso-nota-etiqueta">Protección de tu consulta</p>
-          <h3 id="portal-seguridad-titulo">Solo tú puedes ver el seguimiento.</h3>
-          <p>El PIN protege la información pública de tu radicado. No compartas este código y conserva el comprobante para futuras consultas.</p>
-        </aside>
-      </div>
-      {error && <div className="portal-ciudadano-error" role="alert">{error}</div>}
-      {mensaje && <div className="portal-ciudadano-exito" role="status">{mensaje}</div>}
-    </section>
-    {estado && <section ref={resultadoRef} className="portal-ciudadano-resultado" aria-labelledby="portal-resultado-titulo">
-      <div className="portal-ciudadano-resultado-cabecera">
-        <div><p className="portal-ciudadano-antetitulo">Radicado consultado</p><h2 ref={resultadoTituloRef} id="portal-resultado-titulo" tabIndex="-1">{estado.numero_radicado}</h2></div>
-        <span className="portal-ciudadano-estado">{estado.estado}</span>
-      </div>
-      {expira && <p className="portal-ciudadano-sesion" role="status"><strong>Consulta pública activa hasta {formatearFechaHoraLocalBogota(expira)}.</strong> Luego deberás ingresar el PIN nuevamente; tu trámite no vence.</p>}
-      <ol className="portal-ciudadano-hitos" aria-label="Trazabilidad pública del radicado">
-        {estado.hitos.map(hito => {
-          const fechaHito = hito.codigo === "entregado" ? fechaEntregaUtc(hito.fecha) : hito.fecha;
-          const muestraFecha = fechaHito && !(hito.codigo === "en_tramite" && esMismaFecha(hito.fecha, fechaRecepcion));
-          return <li key={hito.codigo} className={`portal-ciudadano-hito portal-ciudadano-hito--${hito.estado}`}>
-            <span className="portal-ciudadano-hito-marca" aria-hidden="true" />
-            <div>
-              <h3>{hito.titulo}</h3>
-              {hito.dependencia && <p>Dependencia: {hito.dependencia}</p>}
-              {muestraFecha && <time dateTime={fechaHito}>{formatearFechaHoraLocalBogota(fechaHito)}</time>}
-            </div>
-          </li>;
-        })}
-      </ol>
-      {estado.requiere_respuesta === false && <p className="portal-ciudadano-sesion" role="status">
-        Este radicado es informativo. Aquí puedes consultar su seguimiento; no tiene respuesta institucional ni acuse digital.
-      </p>}
-      {puedeAcusar && documentos.length > 0 && <section className="portal-ciudadano-acuse" aria-labelledby="portal-acuse-titulo">
-        <h3 id="portal-acuse-titulo">Entrega por portal web</h3>
-        <p>Al descargarse correctamente al menos un PDF, el portal registra la descarga y confirma automáticamente la recepción. No necesitas descargar todos los documentos.</p>
-        {documentos.some(documento => documento.descargado) && <p className="portal-ciudadano-acuse-ayuda" role="status">
-          Ya descargaste al menos un PDF. {cargandoAcuse ? "Registrando la recepción…" : "Si la confirmación no se completó, puedes reintentarla sin volver a descargar."}
-        </p>}
-        {documentos.some(documento => documento.descargado) && !cargandoAcuse && <button className="entregas-boton entregas-boton--primario" type="button" onClick={() => registrarAcuse()}>
-          Reintentar confirmación de recepción
-        </button>}
+        <div className="portal-ciudadano-ayuda">
+          <p id="portal-pin-ayuda">No compartas tu PIN. La sesión dura 15 minutos; después deberás ingresarlo otra vez.</p>
+          <p><strong>¿Perdiste el comprobante o el PIN?</strong> Acércate a la Ventanilla Única de la Alcaldía.</p>
+        </div>
       </section>}
-      {estado.respuesta_disponible && <section className="portal-ciudadano-documentos" aria-labelledby="portal-documentos-titulo">
-        <h3 id="portal-documentos-titulo">Respuesta disponible</h3>
-        {documentos.length ? <ul>{documentos.map(documento => <li key={documento.id}><span className="portal-ciudadano-documento-nombre">{documento.nombre_archivo}{documento.descargado && <small className="portal-ciudadano-documento-descargado">Descargado</small>}</span><button className="entregas-boton entregas-boton--primario" type="button" onClick={() => confirmarYDescargar(documento)} disabled={cargandoAcuse || descargandoId === documento.id}>{descargandoId === documento.id ? "Descargando…" : puedeAcusar ? "Descargar y confirmar recepción" : "Descargar PDF de respuesta"}</button></li>)}</ul> : <p>La respuesta está disponible, pero no tiene documentos adjuntos. La confirmación digital no está disponible; coordina la entrega por un canal formal.</p>}
+      {estado && <section ref={resultadoRef} className="portal-ciudadano-resultado" aria-labelledby="portal-resultado-titulo">
+        <div className="portal-ciudadano-resultado-cabecera">
+          <h2 ref={resultadoTituloRef} id="portal-resultado-titulo" tabIndex="-1">{estado.numero_radicado}</h2>
+          <span className="portal-ciudadano-estado"><span className="portal-ciudadano-estado-etiqueta">Estado: </span><strong>{estado.estado}</strong></span>
+        </div>
+        <div className="portal-ciudadano-situacion">
+          <h3>{situacion.titulo}</h3>
+          <p>{situacion.detalle}</p>
+        </div>
+        {documentos.length > 0 && estado.respuesta_disponible && <section className="portal-ciudadano-documentos" aria-labelledby="portal-documentos-titulo">
+          <h4 id="portal-documentos-titulo">{documentos.length === 1 ? "Documento de la respuesta" : "Documentos de la respuesta"}</h4>
+          <ul>{documentos.map(documento => <li key={documento.id}>
+            <span className="portal-ciudadano-documento-nombre">{documento.nombre_archivo}{documento.descargado && <small className="portal-ciudadano-documento-descargado">Descargado</small>}</span>
+            <button className="entregas-boton entregas-boton--primario" type="button" onClick={() => confirmarYDescargar(documento)} disabled={cargandoAcuse || descargandoId === documento.id}>{descargandoId === documento.id ? "Descargando…" : puedeAcusar ? "Descargar y confirmar recepción" : "Descargar PDF de respuesta"}</button>
+          </li>)}</ul>
+        </section>}
+        {avisoError}
+        {mensaje && <div className="portal-ciudadano-exito" role="status">{mensaje}</div>}
+        {puedeAcusar && algunoDescargado && <div className="portal-ciudadano-acuse">
+          <p className="portal-ciudadano-acuse-ayuda" role="status">
+            Ya descargaste al menos un PDF. {cargandoAcuse ? "Registrando la recepción…" : "Si la confirmación no se completó, puedes reintentarla sin volver a descargar."}
+          </p>
+          {!cargandoAcuse && <button className="entregas-boton entregas-boton--primario" type="button" onClick={() => registrarAcuse()}>
+            Reintentar confirmación de recepción
+          </button>}
+        </div>}
+        <ol className="portal-ciudadano-hitos" aria-label="Trazabilidad pública del radicado">
+          {estado.hitos.map(hito => {
+            const fechaHito = hito.codigo === "entregado" ? fechaEntregaUtc(hito.fecha) : hito.fecha;
+            const muestraFecha = fechaHito && !(hito.codigo === "en_tramite" && esMismaFecha(hito.fecha, fechaRecepcion));
+            return <li key={hito.codigo} className={`portal-ciudadano-hito portal-ciudadano-hito--${hito.estado}`}>
+              <span className="portal-ciudadano-hito-marca" aria-hidden="true" />
+              <div>
+                <h4>{hito.titulo}</h4>
+                {hito.dependencia && <p>Dependencia: {hito.dependencia}</p>}
+                {muestraFecha
+                  ? <time dateTime={fechaHito}>{formatearFechaHoraLocalBogota(fechaHito)}</time>
+                  : <p>{ETIQUETAS_HITO[hito.estado]}</p>}
+              </div>
+            </li>;
+          })}
+        </ol>
+        <div className="portal-ciudadano-acciones" role="group" aria-label="Acciones de la consulta">
+          <button type="button" className="entregas-boton entregas-boton--primario" disabled={cargando} onClick={() => actualizarEstado()}>{cargando ? "Actualizando…" : "Actualizar estado"}</button>
+          <button type="button" className="entregas-boton entregas-boton--secundario" disabled={cargando || cargandoAcuse || descargandoId !== null} onClick={consultarOtro}>Consultar otro radicado</button>
+        </div>
+        {expira && <p className="portal-ciudadano-sesion" role="status">Consulta pública activa hasta {formatearFechaHoraLocalBogota(expira)}; luego deberás ingresar el PIN nuevamente. Tu trámite no vence.</p>}
       </section>}
-      {entregado && <div className="portal-ciudadano-exito" role="status">Este radicado figura como Entregado. La trazabilidad pública conserva la fecha del cierre.</div>}
-      <div className="portal-ciudadano-acciones" aria-label="Acciones de la consulta">
-        <button type="button" className="entregas-boton entregas-boton--primario" disabled={cargando} onClick={actualizarEstado}>{cargando ? "Actualizando…" : "Actualizar estado"}</button>
-        <button type="button" className="entregas-boton entregas-boton--secundario" onClick={limpiarPortal}>Consultar otro radicado</button>
-      </div>
-    </section>}
     </main>
     <footer className="portal-ciudadano-pie">
-      <p><strong>Ventanilla Única de Atención Ciudadana</strong> · Alcaldía Municipal</p>
-      <p>Conserva tu número de radicado. La sesión dura 15 minutos y para ingresar nuevamente necesitarás tu PIN.</p>
+      <p>Ventanilla Única de Atención Ciudadana, Alcaldía Municipal</p>
     </footer>
-  </>;
+  </div>;
 }

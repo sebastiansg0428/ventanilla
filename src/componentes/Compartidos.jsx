@@ -240,3 +240,43 @@ export function MarcaInstitucional() {
     </a>
   );
 }
+
+// Cordillera y dos ríos del escudo municipal. Es decorativo: no aporta datos.
+export function PaisajeInstitucional() {
+  return (
+    <svg
+      className="login-paisaje"
+      viewBox="0 0 800 480"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <g className="login-paisaje__lejos">
+        <path d="M0 236L58 196L96 212L168 138L206 160L246 128L322 190L364 164L448 62L492 98L520 84L604 168L648 136L700 92L742 120L800 84V490H0Z" />
+        <path
+          className="login-paisaje__ladera"
+          d="M448 62L492 98L520 84L604 168L560 178L520 152L496 172L462 120ZM246 128L322 190L364 164L330 236L286 196L262 200Z"
+        />
+      </g>
+      <g className="login-paisaje__medio">
+        <path d="M0 318L52 276L88 290L164 218L204 246L238 232L326 300L372 268L420 276L500 196L544 226L578 212L672 284L716 250L752 262L800 226V490H0Z" />
+        <path
+          className="login-paisaje__ladera"
+          d="M164 218L204 246L238 232L326 300L268 304L226 272L204 290L180 256ZM500 196L544 226L578 212L672 284L612 292L566 252L542 274L516 238Z"
+        />
+      </g>
+      <path
+        className="login-paisaje__cerca"
+        d="M0 384C120 346 220 340 340 358C470 378 600 338 800 354V490H0Z"
+      />
+      <path
+        className="login-paisaje__rio"
+        d="M322 300C304 324 362 336 330 362C280 400 200 406 166 490H254C264 416 344 400 364 366C384 336 322 324 330 300Z"
+      />
+      <path
+        className="login-paisaje__rio"
+        d="M668 284C690 314 634 328 662 358C700 396 622 416 640 490H728C692 418 746 390 692 356C658 330 706 312 676 284Z"
+      />
+    </svg>
+  );
+}

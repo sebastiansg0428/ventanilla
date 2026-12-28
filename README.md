@@ -120,6 +120,26 @@ decide el visor del navegador. **Abrir PDF** lo abre en otra pestaña, como
 alternativa para celulares que no muestran el PDF dentro de la ventana. Si el
 navegador informa que no puede mostrarlo ahí, un aviso reemplaza la vista previa.
 
+## Portal ciudadano
+
+`consultar.html?radicado=…` es la dirección del QR del comprobante y no exige
+sesión interna. El ciudadano ingresa su radicado y su PIN; el resultado reemplaza
+al formulario y muestra primero la situación del trámite y la descarga, si existe,
+y después los hitos.
+
+El número del QR se usa una sola vez y se quita de la dirección; al recargar, el
+formulario aparece vacío. Para entrar sin escanear el código se usa
+`consultar.html?radicado`, sin número. Sin el parámetro, `consultar.html` abre la
+consulta interna, que exige sesión.
+
+Una respuesta registrada pero sin publicar se ve como «Tu solicitud está en
+trámite». Al expirar la sesión de 15 minutos se vuelve al formulario, con el
+radicado escrito y el PIN vacío. **Consultar otro radicado** vacía ambos campos.
+
+La pantalla está en `src/paginas/PortalCiudadano.jsx` y sus estilos en
+`css/pages/portal-ciudadano.css`. Comparte el paisaje con el inicio de sesión
+mediante `PaisajeInstitucional`. El detalle está en la spec FE-101.
+
 ## Organización del código
 
 - `index.html`, `consultar.html`, `login.html`, `registro_usuario.html` y `catalogos.html` son las entradas de Vite y conservan las direcciones que ya usa el proyecto.

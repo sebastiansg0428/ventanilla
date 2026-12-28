@@ -18,7 +18,8 @@ export default function Aplicacion() {
     return <PaginaGestionCatalogos />;
   if (nombreArchivoPagina === "dashboard.html")
     return <PaginaDashboardIndicadores />;
-  if (nombreArchivoPagina === "consultar.html" && new URLSearchParams(window.location.search).get("radicado"))
+  // Basta con que exista el parámetro: `?radicado` abre el portal sin número.
+  if (nombreArchivoPagina === "consultar.html" && new URLSearchParams(window.location.search).has("radicado"))
     return <PortalCiudadano />;
   if (nombreArchivoPagina === "consultar.html")
     return <PaginaConsultaRadicados />;

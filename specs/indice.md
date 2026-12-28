@@ -77,3 +77,4 @@ tarea documental independiente.
 | FE-098 | [Rediseño visual del detalle del radicado](098-redisenio-detalle-radicado.md) | completed | Sustituye la apariencia conservada por la 070 |
 | FE-099 | [Rediseño visual de la consulta para funcionarios](099-redisenio-consulta-funcionarios.md) | completed | Sustituye la apariencia fijada por la 039 y el escenario 2 de la 097 |
 | FE-100 | [Rediseño visual de la solicitud y la decisión de traslado](100-redisenio-solicitud-y-decision-traslado.md) | completed | Revisada en computador; pendiente en celular real |
+| FE-101 | [Rediseño visual del portal ciudadano](101-redisenio-portal-ciudadano.md) | completed | Conserva las reglas de FE-092 y FE-093 |

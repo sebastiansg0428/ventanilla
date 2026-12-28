@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import Aplicacion from "../../src/Aplicacion.jsx";
 import { PortalCiudadano } from "../../src/paginas/PortalCiudadano.jsx";
 import { solicitarApi } from "../../src/servicios/api.js";
 
@@ -70,6 +71,18 @@ describe("PortalCiudadano", () => {
     expect(screen.getByLabelText("Número de radicado").value).toBe("RAD-20261204-0063");
   });
 
+  it("usa el número del QR una sola vez y aparece vacío al recargar", () => {
+    const { unmount } = render(<Aplicacion />);
+    expect(screen.getByLabelText("Número de radicado").value).toBe("RAD-20261203-0001");
+    expect(window.location.pathname + window.location.search).toBe("/consultar.html?radicado");
+
+    unmount();
+    render(<Aplicacion />);
+
+    expect(screen.getByLabelText("Número de radicado").value).toBe("");
+    expect(screen.getByRole("heading", { level: 1, name: "Consulta tu radicado" })).toBeTruthy();
+  });
+
   it("muestra un error claro y no consulta con un radicado inválido", async () => {
     render(<PortalCiudadano />);
     const input = screen.getByLabelText("Número de radicado");
@@ -108,6 +121,13 @@ describe("PortalCiudadano", () => {
     expect(screen.queryByRole("button", { name: /Mostrar PIN|Ocultar PIN/ })).toBeNull();
   });
 
+  it("pide al navegador no rellenar los campos con credenciales guardadas", () => {
+    render(<PortalCiudadano />);
+
+    expect(screen.getByLabelText("Número de radicado").getAttribute("autocomplete")).toBe("off");
+    expect(screen.getByLabelText("PIN de consulta").getAttribute("autocomplete")).toBe("one-time-code");
+  });
+
   it("presenta la estructura institucional del portal", () => {
     const { container } = render(<PortalCiudadano />);
 
@@ -116,7 +136,9 @@ describe("PortalCiudadano", () => {
     expect(container.querySelector("footer.portal-ciudadano-pie")).toBeTruthy();
     expect(container.textContent).toContain("Alcaldía Municipal");
     expect(container.textContent).toContain("Ventanilla Única de Atención Ciudadana");
-    expect(screen.getByText("Consulta segura")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "Consulta tu radicado" })).toBeTruthy();
+    expect(screen.getByAltText("Escudo del municipio de Miranda")).toBeTruthy();
+    expect(screen.getByText(/Acércate a la Ventanilla Única/)).toBeTruthy();
     expect(container.textContent).toContain("La sesión dura 15 minutos");
   });
 
@@ -378,6 +400,78 @@ describe("PortalCiudadano", () => {
     expect(hora.textContent).toContain(esperada);
     expect(hora.textContent).not.toContain("8:35 p. m.");
     expect(hora.getAttribute("dateTime")).toBe("2026-12-04T20:35:00.000000Z");
+  });
+
+  async function consultarCon(estado) {
+    solicitarApi.mockResolvedValueOnce(json({
+      success: true, token: "token", expira_en: "2026-12-03T20:00:00.000Z", estado,
+    }));
+    render(<PortalCiudadano />);
+    fireEvent.change(screen.getByLabelText("PIN de consulta"), { target: { value: "12345678" } });
+    fireEvent.submit(screen.getByRole("button", { name: "Consultar estado" }).closest("form"));
+    return screen.findByRole("heading", { name: "RAD-20261203-0001" });
+  }
+
+  it("reemplaza el formulario por el resultado y vuelve con los campos vacíos", async () => {
+    await consultarCon(estadoRespondido);
+    expect(screen.queryByLabelText("PIN de consulta")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Consultar otro radicado" }));
+
+    const radicado = screen.getByLabelText("Número de radicado");
+    expect(radicado.value).toBe("");
+    expect(screen.getByLabelText("PIN de consulta").value).toBe("");
+    expect(document.activeElement).toBe(radicado);
+    expect(screen.queryByRole("heading", { name: "RAD-20261203-0001" })).toBeNull();
+  });
+
+  it("conserva lo escrito cuando el servidor rechaza el ingreso", async () => {
+    solicitarApi.mockRejectedValueOnce(Object.assign(new Error("Radicado o PIN no validos."), { status: 401 }));
+    render(<PortalCiudadano />);
+    fireEvent.change(screen.getByLabelText("PIN de consulta"), { target: { value: "12345678" } });
+    const formulario = screen.getByRole("button", { name: "Consultar estado" }).closest("form");
+    fireEvent.submit(formulario);
+
+    expect(formulario.contains(await screen.findByRole("alert"))).toBe(true);
+    expect(screen.getByLabelText("Número de radicado").value).toBe("RAD-20261203-0001");
+    expect(screen.getByLabelText("PIN de consulta").value).toBe("12345678");
+  });
+
+  it.each([
+    ["Actualizar estado", "/api/public/portal/estado"],
+    ["Descargar y confirmar recepción", "/api/public/portal/respuesta/9"],
+  ])("vuelve al formulario si la sesión expira al pulsar «%s»", async (nombre, ruta) => {
+    await consultarCon(estadoRespondido);
+    solicitarApi.mockRejectedValueOnce(Object.assign(new Error("Sesión vencida"), { status: 401 }));
+    fireEvent.click(screen.getByRole("button", { name: nombre }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe("La consulta expiró. Ingresa de nuevo el PIN.");
+    const pin = screen.getByLabelText("PIN de consulta");
+    expect(pin.value).toBe("");
+    await waitFor(() => expect(document.activeElement).toBe(pin));
+    expect(screen.getByLabelText("Número de radicado").value).toBe("RAD-20261203-0001");
+    expect(solicitarApi).toHaveBeenLastCalledWith(ruta, expect.anything());
+  });
+
+  it.each([
+    ["Recibimos tu comunicación", { ...estadoRespondido, requiere_respuesta: false, respuesta_disponible: false, documentos: [] }],
+    ["Tu respuesta fue entregada", estadoEntregado()],
+    ["Tu respuesta está lista", estadoRespondido],
+    ["Tu respuesta fue emitida", { ...estadoRespondido, documentos: [] }],
+    ["Tu solicitud está en trámite", { ...estadoRespondido, estado: "Recibido", respuesta_disponible: false, documentos: [], respuesta_pendiente_publicacion: true }],
+  ])("resume la situación como «%s» antes de los hitos", async (frase, estado) => {
+    await consultarCon(estado);
+    const titulo = screen.getByRole("heading", { name: frase });
+    const hitos = screen.getByRole("list", { name: "Trazabilidad pública del radicado" });
+    expect(titulo.compareDocumentPosition(hitos) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("no permite salir del resultado mientras una descarga está en curso", async () => {
+    await consultarCon(estadoRespondido);
+    solicitarApi.mockReturnValueOnce(new Promise(() => {}));
+    fireEvent.click(screen.getByRole("button", { name: "Descargar y confirmar recepción" }));
+
+    expect(screen.getByRole("button", { name: "Consultar otro radicado" }).disabled).toBe(true);
   });
 
   it("limpia la clave ante un conflicto y actualiza el estado", async () => {

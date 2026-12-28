@@ -463,6 +463,67 @@ test("consulta conserva el estado de error con mensaje visible", async ({ page }
   assertAllowedCalls(calls, CONSULTA_CALLS);
 });
 
+test("portal ciudadano deja a la vista el formulario y muestra el error junto al botón", async ({ page }) => {
+  await page.route("**/api/public/portal/acceso", route => route.fulfill({
+    status: 401,
+    contentType: "application/json",
+    body: JSON.stringify({ success: false, message: "Radicado o PIN no validos." }),
+  }));
+  await page.setViewportSize({ width: page.viewportSize().width, height: 667 });
+  await page.goto("/consultar.html?radicado=RAD-20261203-0001");
+  const boton = page.getByRole("button", { name: "Consultar estado" });
+  await expect(page.getByAltText("Escudo del municipio de Miranda")).toBeVisible();
+  await expect(boton).toBeInViewport({ ratio: 1 });
+  const pie = await page.locator(".portal-ciudadano-pie").evaluate(element => getComputedStyle(element).backgroundColor);
+  expect(pie).toBe("rgba(0, 0, 0, 0)");
+  await assertVisibleFocus(page, page.getByLabel("PIN de consulta"));
+  await page.getByLabel("PIN de consulta").fill("12345678");
+  await boton.click();
+  await expect(page.locator(".portal-ciudadano-form").getByRole("alert")).toHaveText("Radicado o PIN no validos.");
+  await expect(page.getByLabel("PIN de consulta")).toHaveValue("12345678");
+  await assertWithinViewport(page, page.locator(".portal-ciudadano-acceso"));
+  await assertNoHorizontalOverflow(page);
+});
+
+test("portal ciudadano toma el número del QR y aparece vacío al recargar", async ({ page }) => {
+  await page.goto("/consultar.html?radicado=RAD-20261203-0001");
+  const radicado = page.getByLabel("Número de radicado");
+  await expect(radicado).toHaveValue("RAD-20261203-0001");
+  await expect(page).toHaveURL(/\/consultar\.html\?radicado$/);
+  await page.reload();
+  await expect(radicado).toHaveValue("");
+});
+
+test("portal ciudadano vuelve al formulario cuando la sesión expira", async ({ page }) => {
+  const estado = {
+    numero_radicado: "RAD-20261203-0001",
+    estado: "Recibido",
+    respuesta_disponible: false,
+    documentos: [],
+    hitos: [{ codigo: "radicado_recibido", titulo: "Radicado recibido", estado: "completado", fecha: "2026-12-03 14:00:00.000000" }],
+  };
+  await page.route("**/api/public/portal/acceso", route => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({ success: true, token: "a".repeat(64), expira_en: "2026-12-03T20:00:00.000Z", estado }),
+  }));
+  await page.route("**/api/public/portal/estado", route => route.fulfill({
+    status: 401,
+    contentType: "application/json",
+    body: JSON.stringify({ success: false, message: "Sesión vencida" }),
+  }));
+  await page.goto("/consultar.html?radicado=RAD-20261203-0001");
+  await page.getByLabel("PIN de consulta").fill("12345678");
+  await page.getByRole("button", { name: "Consultar estado" }).click();
+  await expect(page.getByRole("heading", { name: "Tu solicitud está en trámite" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "RAD-20261203-0001" })).toBeFocused();
+  await page.getByRole("button", { name: "Actualizar estado" }).click();
+  await expect(page.getByRole("alert")).toHaveText("La consulta expiró. Ingresa de nuevo el PIN.");
+  await expect(page.getByLabel("PIN de consulta")).toBeFocused();
+  await expect(page.getByLabel("PIN de consulta")).toHaveValue("");
+  await expect(page.getByLabel("Número de radicado")).toHaveValue("RAD-20261203-0001");
+});
+
 test("portal ciudadano muestra hitos, respuesta y acuse sin desborde", async ({ page }) => {
   const estado = {
     numero_radicado: "RAD-20261203-0001",
@@ -517,6 +578,8 @@ test("portal ciudadano muestra hitos, respuesta y acuse sin desborde", async ({ 
   await pin.fill("12345678");
   await page.getByRole("button", { name: "Consultar estado" }).click();
   await expect(page.getByRole("heading", { name: "RAD-20261203-0001" })).toBeVisible();
+  await expect(pin).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Tu respuesta está lista" })).toBeVisible();
   await expect(page.getByText("Radicado recibido")).toBeVisible();
   await expect(page.getByText("Respuesta emitida")).toBeVisible();
   const descargar = page.getByRole("button", { name: "Descargar y confirmar recepción" });
