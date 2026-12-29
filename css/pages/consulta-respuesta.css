@@ -263,7 +263,7 @@
 }
 
 /* Seguimiento: registros de entrega */
-.respuesta-dialog.respuesta-dialog--consulta .entregas-panel > div:not([hidden]) {
+.respuesta-dialog.respuesta-dialog--consulta .entregas-panel > div:not([hidden], .entregas-acciones) {
   display: grid;
   gap: 0.85rem;
   min-width: 0;
@@ -273,10 +273,6 @@
   display: grid;
   gap: 1.5rem;
   min-width: 0;
-}
-
-.respuesta-dialog.respuesta-dialog--consulta .entregas-panel > .entregas-boton {
-  justify-self: start;
 }
 
 .respuesta-dialog.respuesta-dialog--consulta .entregas-eyebrow {

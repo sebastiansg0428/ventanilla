@@ -426,6 +426,12 @@ for (const caso of Object.keys(RESPUESTAS)) {
       await expect(modal.getByText("Portal ciudadano")).toHaveCount(0);
       await modal.getByRole("button", { name: "Ver recepción digital" }).click();
       await expect(modal.getByText("Primera apertura pendiente")).toBeVisible();
+      if (dosColumnas) {
+        const ocultar = await modal.getByRole("button", { name: "Ocultar recepción digital" }).boundingBox();
+        const actualizar = await modal.getByRole("button", { name: "Actualizar recepción digital" }).boundingBox();
+        expect(actualizar.y).toBe(ocultar.y);
+        expect(ocultar.width).toBeLessThan(260);
+      }
     } else {
       await modal.getByRole("button", { name: "Ver seguimiento de entrega" }).click();
       await expect(modal.getByText(/^Seguimiento:/)).toBeVisible();
@@ -500,6 +506,127 @@ test("FE-102: los datos de la respuesta se leen completos en ventanas medianas",
       await page.screenshot({ path: testInfo.outputPath(`mediana-${width}.png`) });
     }
   }
+});
+
+async function abrirFormularioRespuesta(page) {
+  const calls = await mockApi(page, { user: FUNCIONARIO_USER, vencido: true });
+  await page.goto("/consultar.html");
+  await page.getByRole("button", { name: "Responder" }).click();
+  const modal = page.getByRole("dialog", { name: /Respuesta institucional/ });
+  await expect(modal.getByRole("region", { name: "Radicado a responder" })).toContainText("Vencido (3 días)");
+  const sinDesborde = async () => {
+    expect(await modal.locator(".modal-content").evaluate((zona) => zona.scrollWidth - zona.clientWidth)).toBeLessThanOrEqual(0);
+    await assertWithinViewport(page, modal);
+    await assertNoHorizontalOverflow(page);
+  };
+  return { calls, modal, sinDesborde };
+}
+
+const PDF_LARGO = {
+  name: "oficio_de_respuesta_con_un_nombre_de_archivo_bastante_largo_para_revision_visual_2026.pdf",
+  mimeType: "application/pdf",
+  buffer: Buffer.from("%PDF-1.4\n% prueba visual\n"),
+};
+
+test("FE-103: el formulario de respuesta guía la redacción sin desbordarse", async ({ page }, testInfo) => {
+  const { calls, modal, sinDesborde } = await abrirFormularioRespuesta(page);
+  const captura = (nombre) => page.screenshot({ path: testInfo.outputPath(`${nombre}.png`) });
+  const enviar = modal.getByRole("button", { name: "Enviar respuesta" });
+  await sinDesborde();
+  await captura("vacio");
+
+  const plantilla = modal.getByLabel("Plantilla institucional");
+  const contenido = modal.getByLabel("Contenido de la respuesta *");
+  await plantilla.selectOption("no_procedente");
+  await expect(modal.getByText("Completa 2 espacios de la plantilla para poder enviar.")).toBeInViewport();
+  await expect(enviar).toBeInViewport({ ratio: 1 });
+  await sinDesborde();
+  await captura("plantilla");
+  await modal.getByRole("button", { name: "Ir al espacio" }).click();
+  await expect(contenido).toBeFocused();
+  await page.keyboard.type("Motivo sintético.");
+  await expect(modal.getByText("Completa 1 espacio de la plantilla para poder enviar.")).toBeVisible();
+  await captura("espacio");
+
+  // FE-104: sin PDF, el botón bloqueado lleva a los adjuntos.
+  await modal.getByRole("button", { name: "Ir al espacio" }).click();
+  await page.keyboard.type("Norma sintética.");
+  await expect(modal.getByText("Adjunta al menos un PDF para poder enviar.")).toBeInViewport();
+  // Clic real: Playwright espera por defecto a que aria-disabled desaparezca.
+  await enviar.click({ force: true });
+  const seleccionar = modal.getByRole("button", { name: "Seleccionar archivos PDF" });
+  await expect(seleccionar).toBeFocused();
+  await expect(seleccionar).toBeInViewport({ ratio: 1 });
+  await sinDesborde();
+  await captura("sin-pdf");
+
+  await modal.locator("#adjunto-respuesta").setInputFiles(PDF_LARGO);
+  await expect(modal.getByText("1 de 5 archivos seleccionados")).toBeVisible();
+  await modal.locator(".modal-content").evaluate((zona) => zona.scrollTo(0, zona.scrollHeight));
+  await expect(enviar).not.toHaveAttribute("aria-disabled");
+  await sinDesborde();
+  await captura("adjunto");
+  assertAllowedCalls(calls, CONSULTA_CALLS);
+});
+
+test("FE-103: reemplazar y descartar piden confirmación sin perder el borrador", async ({ page }, testInfo) => {
+  const { calls, modal, sinDesborde } = await abrirFormularioRespuesta(page);
+  const captura = (nombre) => page.screenshot({ path: testInfo.outputPath(`${nombre}.png`) });
+  const plantilla = modal.getByLabel("Plantilla institucional");
+  const contenido = modal.getByLabel("Contenido de la respuesta *");
+  await plantilla.selectOption("no_procedente");
+  await modal.getByRole("button", { name: "Ir al espacio" }).click();
+  await page.keyboard.type("Motivo sintético.");
+
+  await plantilla.selectOption("general");
+  const reemplazo = modal.getByRole("group", { name: "¿Reemplazar el texto escrito?" });
+  await expect(reemplazo.getByRole("button", { name: "Conservar mi texto" })).toBeFocused();
+  await expect(reemplazo.getByRole("button", { name: "Conservar mi texto" })).toBeInViewport({ ratio: 1 });
+  await sinDesborde();
+  await captura("reemplazo");
+  await page.keyboard.press("Enter");
+  await expect(plantilla).toBeFocused();
+  await expect(plantilla).toHaveValue("no_procedente");
+
+  // Repetir Escape alterna la confirmación; el borrador nunca se pierde.
+  await page.keyboard.press("Escape");
+  await expect(modal.getByRole("button", { name: "Seguir escribiendo" })).toBeFocused();
+  await sinDesborde();
+  await captura("descarte");
+  for (let i = 0; i < 4; i += 1) await page.keyboard.press("Escape");
+  await expect(modal).toBeVisible();
+  await expect(contenido).toHaveValue(/Motivo sintético\./);
+  const seguir = modal.getByRole("button", { name: "Seguir escribiendo" });
+  if (await seguir.isVisible()) await seguir.click();
+  await modal.getByRole("button", { name: "Cancelar" }).click();
+  await modal.getByRole("button", { name: "Descartar" }).click();
+  await expect(modal).toHaveCount(0);
+  assertAllowedCalls(calls, CONSULTA_CALLS);
+});
+
+test("FE-103: la ficha y el formulario se leen completos en cada ancho", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "Recorre sus propios anchos.");
+  const { modal, sinDesborde } = await abrirFormularioRespuesta(page);
+  const ficha = modal.getByRole("region", { name: "Radicado a responder" });
+  const redaccion = modal.getByRole("region", { name: "Redacción" });
+  await modal.getByLabel("Plantilla institucional").selectOption("general");
+  for (const width of [600, 641, 700, 768, 860, 899, 900, 957, 1024, 1199, 1200, 1280, 1690]) {
+    await page.setViewportSize({ width, height: 813 });
+    const estrechos = await ficha.locator(".modal-field p").evaluateAll((valores) =>
+      valores.filter((valor) => valor.getBoundingClientRect().width < 140).map((valor) => valor.textContent));
+    expect(estrechos, `valores aplastados a ${width} px`).toEqual([]);
+    const [cajaFicha, cajaRedaccion] = [await ficha.boundingBox(), await redaccion.boundingBox()];
+    if (width >= 900) expect(cajaFicha.x).toBeGreaterThan(cajaRedaccion.x + cajaRedaccion.width);
+    else expect(cajaRedaccion.y).toBeGreaterThanOrEqual(cajaFicha.y + cajaFicha.height);
+    const tituloAdjuntos = await modal.getByText("Adjunta los documentos de la respuesta *").boundingBox();
+    expect(tituloAdjuntos.height, `título de adjuntos partido a ${width} px`).toBeLessThan(30);
+    await sinDesborde();
+    if (width === 957) await modal.locator(".respuesta-grupo--adjuntos").scrollIntoViewIfNeeded();
+    if ([700, 860, 957, 1024, 1690].includes(width))
+      await page.screenshot({ path: testInfo.outputPath(`ancho-${width}.png`) });
+  }
+  // En un computador, los adjuntos se alcanzan sin desplazar el formulario.
+  await expect(modal.getByRole("button", { name: "Seleccionar archivos PDF" })).toBeInViewport({ ratio: 1 });
 });
 
 test("consulta genera y visualiza el comprobante", async ({ page }) => {

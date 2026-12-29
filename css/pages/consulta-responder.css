@@ -1,0 +1,451 @@
+/* Formulario de respuesta institucional (spec 103).
+ * El área de escritura es la protagonista; el ámbar avisa espacios sin completar
+ * y el rojo queda para errores y acciones que quitan o descartan. */
+.respuesta-dialog.respuesta-dialog--formulario {
+  --responder-tinta: #172b46;
+  --responder-texto: #334155;
+  --responder-apoyo: #526077;
+  --responder-linea: #dbe2ea;
+  --responder-accion: #1d4ed8;
+
+  width: min(94vw, 72rem);
+  max-width: none;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .modal-header,
+.respuesta-dialog.respuesta-dialog--formulario .modal-footer {
+  padding: 0.75rem 1.25rem;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .modal-close {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .modal-header button:focus-visible {
+  outline-color: #fbbf24;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .modal-content {
+  gap: 1.1rem;
+  padding: 1.25rem;
+  background: #fff;
+  color: var(--responder-texto);
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .modal-content p {
+  margin: 0;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .modal-content h3 {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--responder-tinta);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+/* Ficha: a quién se responde y hasta cuándo */
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-contexto {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  align-content: start;
+  gap: 0.55rem 1.5rem;
+  min-width: 0;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--responder-linea);
+  border-radius: 0.75rem;
+  background: #f6f8fb;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-contexto > :is(h3, .modal-field--ancho, .respuesta-contexto-nota) {
+  grid-column: 1 / -1;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-contexto .modal-field {
+  display: grid;
+  grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr);
+  gap: 0.15rem 0.75rem;
+  align-items: baseline;
+  padding: 0;
+  border: 0;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-contexto .modal-field strong {
+  margin: 0;
+  color: var(--responder-apoyo);
+  font-size: 0.8rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.35;
+  text-transform: none;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-contexto .modal-field p {
+  color: var(--responder-tinta);
+  line-height: 1.45;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-contexto .modal-field--ancho p {
+  font-weight: 600;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-contexto-plazo p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.6rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-contexto-nota {
+  margin-top: 0.25rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--responder-linea);
+  color: var(--responder-apoyo);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+/* Redacción y adjuntos: divisores, sin tarjetas dentro del modal */
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-grupo {
+  align-content: start;
+  gap: 0.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-grupo--adjuntos {
+  padding-top: 1.1rem;
+  border-top: 1px solid var(--responder-linea);
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-grupo label {
+  color: var(--responder-tinta);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-grupo--redaccion :is(select, textarea) {
+  border-color: #8492a6;
+  background: #fff;
+  color: var(--responder-tinta);
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-grupo--redaccion select {
+  max-width: 24rem;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-plantilla-ayuda {
+  margin: 0 0 0.35rem;
+  color: var(--responder-apoyo);
+  font-size: 0.8rem;
+}
+
+/* Crece con la ventana para que los adjuntos sigan a la vista. */
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-grupo--redaccion textarea {
+  height: clamp(13rem, calc(90vh - 32rem), 30rem);
+  min-height: 11rem;
+  scrollbar-width: thin;
+  padding: 0.85rem 1rem;
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-grupo--redaccion .respuesta-contador {
+  padding: 0;
+  background: transparent;
+  color: var(--responder-apoyo);
+  font-variant-numeric: tabular-nums;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-grupo--redaccion .respuesta-contador--corto {
+  color: #b45309;
+}
+
+/* Botones secundarios y confirmaciones */
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-boton {
+  min-height: 2.75rem;
+  padding: 0.55rem 0.9rem;
+  border: 1px solid #8492a6;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: var(--responder-accion);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-boton:hover:not(:disabled) {
+  background: #eff6ff;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-boton--peligro {
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-boton--peligro:hover:not(:disabled) {
+  background: #fef2f2;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-confirmacion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid #fecaca;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: var(--responder-texto);
+  font-size: 0.875rem;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-confirmacion > div:first-child {
+  flex: 1 1 15rem;
+  min-width: 0;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-confirmacion strong {
+  color: var(--responder-tinta);
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-confirmacion p {
+  margin: 0.15rem 0 0;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-confirmacion-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-confirmacion--pie {
+  flex-shrink: 0;
+  padding: 0.75rem 1.25rem;
+  border: 0;
+  border-top: 1px solid #fecaca;
+  border-radius: 0;
+  background: #fff7f7;
+}
+
+/* Aviso de espacios: queda junto a «Enviar respuesta», fuera del desplazamiento */
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-pendientes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.9rem;
+  margin-right: auto;
+  color: #92400e;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .modal-footer:has(.respuesta-pendientes button) {
+  border-top-color: #fde68a;
+  background: #fffbeb;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-pendientes p {
+  margin: 0;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .modal-footer .respuesta-enviar:is(:disabled, [aria-disabled="true"]),
+.respuesta-dialog.respuesta-dialog--formulario .modal-footer .respuesta-enviar[aria-disabled="true"]:hover {
+  opacity: 1;
+  border-color: #cbd5e1;
+  background: #e2e8f0;
+  color: #475569;
+  cursor: not-allowed;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-mensajes {
+  padding: 0.75rem 1.25rem;
+  border-top: 1px solid var(--responder-linea);
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-mensajes p {
+  margin: 0;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-mensajes--error {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid #fecaca;
+  border-radius: 0;
+}
+
+/* Adjuntos: una franja baja en lugar de un bloque centrado */
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-adjuntos-selector__surface {
+  grid-template-columns: minmax(0, 1fr) auto;
+  justify-items: stretch;
+  align-items: center;
+  gap: 0.15rem 1rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px dashed #8492a6;
+  border-radius: 0.6rem;
+  background: #fff;
+  text-align: left;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-adjuntos-selector__icono {
+  display: none;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario :is(.respuesta-adjuntos-selector__titulo, .respuesta-adjuntos-selector__ayuda) {
+  grid-column: 1;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-adjuntos-selector__titulo {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario :is(.respuesta-adjuntos-selector__ayuda, .respuesta-adjuntos-selector__acciones > span) {
+  color: var(--responder-apoyo);
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-adjuntos-selector__acciones {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  width: auto;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-adjuntos-selector__boton {
+  border-color: #8492a6;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-adjuntos-selector__boton:hover {
+  background: #eff6ff;
+  transform: none;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-adjuntos-selector--arrastrando .respuesta-adjuntos-selector__surface {
+  border-color: var(--responder-accion);
+  background: #eff6ff;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-adjuntos-selector--error .respuesta-adjuntos-selector__surface {
+  border-color: #f87171;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-adjuntos-selector__surface > :is(.respuesta-adjuntos-selector__contador, .respuesta-adjuntos-error, .detalle-archivos) {
+  grid-column: 1 / -1;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-adjuntos-selector__contador {
+  margin-top: 0.6rem;
+  padding: 0;
+  background: transparent;
+  color: var(--responder-texto);
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-adjuntos-selector .detalle-archivos {
+  margin-top: 0.35rem;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-adjuntos-selector .detalle-archivos li {
+  padding: 0.45rem 0.6rem 0.45rem 0.75rem;
+  border-color: var(--responder-linea);
+  background: #f6f8fb;
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .detalle-archivo-icono {
+  background: #e2e8f0;
+  color: var(--responder-tinta);
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .detalle-archivo-nombre {
+  color: var(--responder-tinta);
+}
+
+.respuesta-dialog.respuesta-dialog--formulario .respuesta-adjuntos-selector .detalle-archivos button {
+  min-height: 2.75rem;
+  background: #fff;
+  color: #991b1b;
+  font-weight: 600;
+}
+
+/* La franja de una fila necesita ancho: con la ficha al lado, desde 1200 px. */
+@media (max-width: 767px), (min-width: 900px) and (max-width: 1199px) {
+  .respuesta-dialog.respuesta-dialog--formulario .respuesta-adjuntos-selector__surface {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .respuesta-dialog.respuesta-dialog--formulario .respuesta-adjuntos-selector__acciones {
+    grid-column: 1;
+    grid-row: auto;
+    margin-top: 0.5rem;
+  }
+
+  .respuesta-dialog.respuesta-dialog--formulario .respuesta-adjuntos-selector__acciones {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 640px) {
+  .respuesta-dialog.respuesta-dialog--formulario .modal-header,
+  .respuesta-dialog.respuesta-dialog--formulario .modal-content,
+  .respuesta-dialog.respuesta-dialog--formulario .modal-footer,
+  .respuesta-dialog.respuesta-dialog--formulario .respuesta-mensajes,
+  .respuesta-dialog.respuesta-dialog--formulario .respuesta-confirmacion--pie {
+    padding-inline: 1rem;
+  }
+
+  .respuesta-dialog.respuesta-dialog--formulario .respuesta-contexto .modal-field {
+    grid-template-columns: minmax(0, 7rem) minmax(0, 1fr);
+  }
+
+  /* En pantallas táctiles no se arrastran archivos. */
+  .respuesta-dialog.respuesta-dialog--formulario .respuesta-adjuntos-selector__acciones > span {
+    display: none;
+  }
+
+  .respuesta-dialog.respuesta-dialog--formulario :is(.respuesta-confirmacion-acciones, .respuesta-pendientes:has(button)) {
+    width: 100%;
+  }
+
+  .respuesta-dialog.respuesta-dialog--formulario .respuesta-pendientes p {
+    flex: 1 1 9rem;
+  }
+
+  .respuesta-dialog.respuesta-dialog--formulario .respuesta-pendientes button {
+    flex: 0 0 auto;
+  }
+
+  .respuesta-dialog.respuesta-dialog--formulario .respuesta-confirmacion-acciones > button {
+    flex: 1 1 auto;
+  }
+}
+
+@media (min-width: 900px) {
+  .respuesta-dialog.respuesta-dialog--formulario .modal-content {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
+    grid-template-rows: auto 1fr;
+    gap: 1.1rem 1.75rem;
+  }
+
+  .respuesta-dialog.respuesta-dialog--formulario .modal-content > .respuesta-grupo {
+    grid-column: 1;
+  }
+
+  /* La ficha acompaña la escritura; con asuntos muy largos se desplaza sola. */
+  .respuesta-dialog.respuesta-dialog--formulario .modal-content > .respuesta-contexto {
+    position: sticky;
+    top: 0;
+    grid-column: 2;
+    grid-row: 1 / -1;
+    align-self: start;
+    max-height: calc(min(90vh, 100dvh - 2rem) - 11.3rem);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}

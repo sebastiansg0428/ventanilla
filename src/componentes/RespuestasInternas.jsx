@@ -117,10 +117,13 @@ export function TrazabilidadInterna({ radicado, usuario, alRecepcionActualizada 
   return <section className="detalle-seccion respuesta-grupo entregas-panel">
     <h3>Recepción {canal} interna</h3>
     <p>{canal === "física" ? "Entrega registrada por Ventanilla para la dependencia de origen." : "Disponible dentro del sistema, sin evidencia física de envío."}</p>
-    <button className="entregas-boton" type="button" aria-expanded={abierto} onClick={() => setAbierto(v => !v)}>
-      {abierto ? `Ocultar recepción ${canal}` : `Ver recepción ${canal}`}
-    </button>
-    {abierto && <><button className="entregas-boton" type="button" onClick={() => setRevision(n => n + 1)}>Actualizar recepción {canal}</button>
+    <div className="entregas-acciones">
+      <button className="entregas-boton" type="button" aria-expanded={abierto} onClick={() => setAbierto(v => !v)}>
+        {abierto ? `Ocultar recepción ${canal}` : `Ver recepción ${canal}`}
+      </button>
+      {abierto && <button className="entregas-boton" type="button" onClick={() => setRevision(n => n + 1)}>Actualizar recepción {canal}</button>}
+    </div>
+    {abierto && <>
       {error && <p role="alert">{error}</p>}
       {!recepcion && !error && <p role="status">Cargando recepción digital…</p>}
       {recepcion && <EstadoRecepcion recepcion={recepcion} />}{falloApertura}</>}

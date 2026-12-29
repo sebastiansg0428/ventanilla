@@ -22,7 +22,8 @@ sin modificar el comportamiento de selección, arrastre, validación o envío.
 
 - Superficie, botón, foco, contador e input oculto del selector.
 - Adjuntos opcionales: la respuesta puede enviarse sin PDF cuando el contenido
-  escrito cumple la validación vigente.
+  escrito cumple la validación vigente. Regla reemplazada por la
+  [FE-104](104-pdf-obligatorio-en-respuesta.md): ahora se exige al menos un PDF.
 - Estados de arrastre y error.
 - Lista de archivos y botones `Quitar`.
 - Mensajes contextuales de error de adjuntos.

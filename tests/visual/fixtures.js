@@ -484,7 +484,7 @@ export async function mockApi(page, {
         ? { ...radicadoBase, estado: "Entregado" }
         : radicadoBase;
       const radicados = emptyRadicados ? [] : [vencido
-        ? { ...radicadoFinal, semaforo: { nivel: "vencido", texto: "Vencido (3 días)" } }
+        ? { ...radicadoFinal, fecha_limite_actual: "2026-12-15", semaforo: { nivel: "vencido", texto: "Vencido (3 días)" } }
         : (respuesta && !enviados ? RESPUESTAS[respuesta]
           : (detalle && !enviados ? DETALLES[detalle] : radicadoFinal))];
       return jsonResponse(route, {

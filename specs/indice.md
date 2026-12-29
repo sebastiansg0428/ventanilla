@@ -79,3 +79,5 @@ tarea documental independiente.
 | FE-100 | [Rediseño visual de la solicitud y la decisión de traslado](100-redisenio-solicitud-y-decision-traslado.md) | completed | Revisada en computador; pendiente en celular real |
 | FE-101 | [Rediseño visual del portal ciudadano](101-redisenio-portal-ciudadano.md) | completed | Conserva las reglas de FE-092 y FE-093 |
 | FE-102 | [Rediseño visual de la consulta de la respuesta institucional](102-redisenio-respuesta-institucional.md) | completed | Conserva las reglas de FE-035 y el contrato del portal |
+| FE-103 | [Rediseño del formulario de respuesta y plantillas institucionales](103-redisenio-formulario-respuesta-y-plantillas.md) | completed | Reemplaza los textos y opciones de FE-078 |
+| FE-104 | [PDF obligatorio en el formulario de respuesta](104-pdf-obligatorio-en-respuesta.md) | completed | Reemplaza la regla de adjuntos opcionales; requiere FEAT-116 |

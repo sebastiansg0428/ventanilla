@@ -151,6 +151,21 @@ async function abrirRespuesta() {
   return within(dialogo).getByLabelText(/Documentos de respuesta/);
 }
 
+// Sin espacios de plantilla pendientes y con un PDF, la respuesta se puede enviar.
+function completarRespuesta(consulta) {
+  completarPlantilla(consulta);
+  fireEvent.change(consulta.getByLabelText(/Documentos de respuesta/), {
+    target: { files: [crearPdf("respuesta.pdf", 32)] },
+  });
+}
+
+function completarPlantilla(consulta) {
+  const contenido = consulta.getByLabelText("Contenido de la respuesta *");
+  fireEvent.change(contenido, {
+    target: { value: contenido.value.replace("[Escribe aquí la respuesta]", "Respuesta sintética.") },
+  });
+}
+
 function crearPdf(nombre, tamano) {
   return new File([new Uint8Array(tamano)], nombre, { type: "application/pdf" });
 }
@@ -1730,6 +1745,7 @@ describe("consulta de radicados React", () => {
     const consulta = within(selector.closest("dialog"));
     const valido = crearPdf("anterior.pdf", 32);
     await user.selectOptions(consulta.getByLabelText("Plantilla institucional"), "general");
+    completarPlantilla(consulta);
     await user.upload(selector, valido);
     await user.upload(selector, crearPdf("excedido.pdf", 10 * 1024 * 1024 + 1));
 
@@ -1811,7 +1827,7 @@ describe("consulta de radicados React", () => {
     const abrirSelector = vi.spyOn(selector, "click");
     await user.click(botonSeleccion);
     expect(abrirSelector).toHaveBeenCalledTimes(1);
-    expect(consulta.getByText("Hasta 5 archivos PDF opcionales · Máximo 10 MB por archivo")).toBeTruthy();
+    expect(consulta.getByText("De 1 a 5 archivos PDF · Máximo 10 MB por archivo")).toBeTruthy();
     expect(consulta.getByText("o arrástralos aquí")).toBeTruthy();
 
     await user.upload(selector, [crearPdf("uno.pdf", 32), crearPdf("dos.pdf", 32)]);
@@ -1862,6 +1878,8 @@ describe("consulta de radicados React", () => {
     const escapeModal = new Event("cancel", { cancelable: true });
     await act(async () => fireEvent(dialogo, escapeModal));
     expect(escapeModal.defaultPrevented).toBe(true);
+    expect(dialogo.open).toBe(true);
+    await user.click(consulta.getByRole("button", { name: "Descartar" }));
     expect(dialogo.open).toBe(false);
   });
 
@@ -1893,6 +1911,7 @@ describe("consulta de radicados React", () => {
     expect(within(consulta.getByRole("list", { name: "Archivos seleccionados" })).getAllByRole("listitem")).toHaveLength(5);
 
     await user.click(consulta.getByRole("button", { name: "Cancelar" }));
+    await user.click(consulta.getByRole("button", { name: "Descartar" }));
     fireEvent(dialogo, new Event("close"));
     await waitFor(() => expect(consulta.queryByLabelText(/Documentos de respuesta/)).toBeNull());
     const fila = screen.getByText("RAD-001", { selector: "button" }).closest("tr");
@@ -1900,6 +1919,194 @@ describe("consulta de radicados React", () => {
     consulta.getByLabelText(/Documentos de respuesta/);
     expect(consulta.queryByRole("alert")).toBeNull();
     expect(consulta.queryByRole("list", { name: "Archivos seleccionados" })).toBeNull();
+  });
+
+  describe("FE-103: plantillas y borrador al responder", () => {
+    async function abrirFormulario(datos = {}) {
+      Object.assign(registrosSimulados[0], {
+        asunto_documento: "Certificado sintético", dependencia_destino: "Oficina de Planeación",
+        fecha_limite_actual: "2026-12-15", ...datos,
+      });
+      const selector = await abrirRespuesta();
+      const modal = selector.closest("dialog");
+      const consulta = within(modal);
+      return { modal, consulta, selector, user: userEvent.setup({ delay: null }),
+        plantilla: consulta.getByLabelText("Plantilla institucional"),
+        contenido: consulta.getByLabelText("Contenido de la respuesta *") };
+    }
+    const escape = (modal) => {
+      const evento = new Event("cancel", { cancelable: true });
+      fireEvent(modal, evento);
+      expect(evento.defaultPrevented).toBe(true);
+    };
+    const REEMPLAZO = { name: "¿Reemplazar el texto escrito?" };
+    const DESCARTE = { name: "¿Descartar la respuesta?" };
+
+    it("muestra a quién se responde, la dependencia y el plazo con su semáforo", async () => {
+      const { consulta } = await abrirFormulario();
+      const ficha = consulta.getByRole("region", { name: "Radicado a responder" });
+      for (const texto of ["Certificado sintético", "Ana García", "Externa", "Oficina de Planeación",
+        formatearFechaDia("2026-12-15"), "Por vencer", "la respuesta ya no se puede editar"])
+        expect(ficha.textContent).toContain(texto);
+    });
+
+    it("aplica plantillas sin preguntar mientras nadie las haya modificado", async () => {
+      const { user, consulta, plantilla, contenido } = await abrirFormulario();
+      await user.selectOptions(plantilla, "general");
+      expect(contenido.value).toContain("Cordial saludo, Ana García:");
+      expect(contenido.value).toMatch(/Atentamente,\n\nAna Pérez\nOficina de Planeación$/);
+      await user.selectOptions(plantilla, "no_disponible");
+      expect(contenido.value).toContain("no dispone de la información solicitada");
+      expect(consulta.queryByRole("group", REEMPLAZO)).toBeNull();
+      await user.selectOptions(plantilla, "");
+      expect(contenido.value).toBe("");
+    });
+
+    it("pregunta antes de reemplazar un texto escrito; conservar no cambia nada", async () => {
+      const { user, modal, consulta, plantilla, contenido } = await abrirFormulario();
+      fireEvent.change(contenido, { target: { value: "Texto propio del funcionario." } });
+      await user.selectOptions(plantilla, "general");
+      expect(consulta.getByRole("group", REEMPLAZO)).toBeTruthy();
+      expect(document.activeElement).toBe(consulta.getByRole("button", { name: "Conservar mi texto" }));
+      expect(plantilla.value).toBe("");
+      await user.click(consulta.getByRole("button", { name: "Conservar mi texto" }));
+      expect(contenido.value).toBe("Texto propio del funcionario.");
+      expect(document.activeElement).toBe(plantilla);
+
+      await user.selectOptions(plantilla, "general");
+      escape(modal);
+      expect(modal.open).toBe(true);
+      expect(consulta.queryByRole("group", REEMPLAZO)).toBeNull();
+      expect(contenido.value).toBe("Texto propio del funcionario.");
+
+      await user.selectOptions(plantilla, "general");
+      await user.click(consulta.getByRole("button", { name: "Reemplazar" }));
+      expect(plantilla.value).toBe("general");
+      expect(contenido.value).toContain("nos permitimos informarle lo siguiente");
+    });
+
+    it("«Sin plantilla» conserva un texto modificado", async () => {
+      const { user, plantilla, contenido, consulta } = await abrirFormulario();
+      await user.selectOptions(plantilla, "general");
+      fireEvent.change(contenido, { target: { value: `${contenido.value} Ajuste.` } });
+      await user.selectOptions(plantilla, "");
+      expect(plantilla.value).toBe("");
+      expect(contenido.value).toContain("Ajuste.");
+      expect(consulta.queryByRole("group", REEMPLAZO)).toBeNull();
+    });
+
+    it("bloquea el envío con espacios sin completar o sin PDF, lleva a lo que falta y luego envía", async () => {
+      const { user, consulta, plantilla, contenido } = await abrirFormulario();
+      expect(consulta.queryByRole("button", { name: "Ir al espacio" })).toBeNull();
+      await user.selectOptions(plantilla, "no_procedente");
+      expect(consulta.getByText("Completa 2 espacios de la plantilla para poder enviar.").getAttribute("role")).toBe("status");
+      await user.click(consulta.getByRole("button", { name: "Ir al espacio" }));
+      expect(document.activeElement).toBe(contenido);
+      expect(contenido.value.slice(contenido.selectionStart, contenido.selectionEnd)).toBe("[Explica las razones]");
+      fireEvent.change(contenido, { target: { value: contenido.value.replace("[Explica las razones]", "Motivo.") } });
+      expect(consulta.getByText("Completa 1 espacio de la plantilla para poder enviar.")).toBeTruthy();
+
+      const original = solicitarApi.getMockImplementation();
+      solicitarApi.mockImplementation(async (ruta, opciones = {}) => {
+        if (opciones.method === "POST") throw new Error("Fallo sintético");
+        return original(ruta, opciones);
+      });
+      const enviar = consulta.getByRole("button", { name: "Enviar respuesta" });
+      expect(enviar.getAttribute("aria-disabled")).toBe("true");
+      await user.click(enviar);
+      fireEvent.submit(contenido.closest("form"));
+      expect(solicitarApi.mock.calls.some(([, opciones]) => opciones?.method === "POST")).toBe(false);
+      expect(document.activeElement).toBe(contenido);
+      expect(contenido.value.slice(contenido.selectionStart, contenido.selectionEnd)).toBe("[Indica la norma o el procedimiento aplicable]");
+
+      fireEvent.change(contenido, { target: { value: contenido.value.replace("[Indica la norma o el procedimiento aplicable]", "Norma [1].") } });
+      expect(consulta.getByText("Adjunta al menos un PDF para poder enviar.").getAttribute("role")).toBe("status");
+      const seleccionar = consulta.getByRole("button", { name: "Seleccionar archivos PDF" });
+      for (const accion of ["Enviar respuesta", "Ir a adjuntos"]) {
+        contenido.focus();
+        await user.click(consulta.getByRole("button", { name: accion }));
+        expect(document.activeElement).toBe(seleccionar);
+      }
+      expect(enviar.getAttribute("aria-disabled")).toBe("true");
+      expect(solicitarApi.mock.calls.some(([, opciones]) => opciones?.method === "POST")).toBe(false);
+
+      const adjuntar = () => user.upload(consulta.getByLabelText(/Documentos de respuesta/), crearPdf("oficio.pdf", 32));
+      await adjuntar();
+      expect(enviar.hasAttribute("aria-disabled")).toBe(false);
+      await user.click(consulta.getByRole("button", { name: /Quitar/ }));
+      expect(enviar.getAttribute("aria-disabled")).toBe("true");
+      await adjuntar();
+      await user.click(enviar);
+      const envio = solicitarApi.mock.calls.find(([, opciones]) => opciones?.method === "POST");
+      expect([...envio[1].body.keys()]).toEqual(["contenido", "plantilla", "archivos"]);
+      expect(envio[1].body.get("plantilla")).toBe("no_procedente");
+      expect(envio[1].body.get("contenido")).toBe(contenido.value);
+    });
+
+    it("escribir no redibuja la página de Consulta", async () => {
+      const { contenido, consulta } = await abrirFormulario();
+      // React puede redibujar una vez más tras el primer cambio de estado.
+      for (const texto of ["Texto propio del funcionari", "Texto propio del funcionario"])
+        fireEvent.change(contenido, { target: { value: texto } });
+      const formatos = vi.spyOn(Intl, "DateTimeFormat");
+      for (const letra of ["a", "b", "c"])
+        fireEvent.change(contenido, { target: { value: `${contenido.value}${letra}` } });
+      // Las fechas de la tabla se formatean en cada redibujado de la página.
+      expect(formatos).not.toHaveBeenCalled();
+      formatos.mockRestore();
+      expect(consulta.getByText(/^31 \/ 10\.000/)).toBeTruthy();
+    });
+
+    it.each(["Cancelar", "Cerrar", "Escape"])("con un borrador, %s confirma antes de descartar", async (cierre) => {
+      const { user, modal, consulta, contenido } = await abrirFormulario();
+      fireEvent.change(contenido, { target: { value: "Borrador del funcionario." } });
+      contenido.focus();
+      const cerrar = async () => {
+        if (cierre === "Escape") escape(modal);
+        else await user.click(consulta.getByRole("button", { name: cierre }));
+      };
+      await cerrar();
+      expect(consulta.getByRole("group", DESCARTE)).toBeTruthy();
+      expect(consulta.queryByRole("button", { name: "Enviar respuesta" })).toBeNull();
+      const seguir = consulta.getByRole("button", { name: "Seguir escribiendo" });
+      expect(document.activeElement).toBe(seguir);
+      if (cierre === "Escape") escape(modal);
+      else await user.click(seguir);
+      expect(modal.open).toBe(true);
+      expect(contenido.value).toBe("Borrador del funcionario.");
+      expect(document.activeElement).toBe(cierre === "Escape"
+        ? contenido : consulta.getByRole("button", { name: cierre }));
+
+      await cerrar();
+      await user.click(consulta.getByRole("button", { name: "Descartar" }));
+      expect(modal.open).toBe(false);
+      expect(solicitarApi.mock.calls.filter(([, opciones]) => opciones?.method === "POST")).toHaveLength(0);
+    });
+
+    it("cierra directo si solo hay una plantilla sin tocar y confirma si hay un PDF", async () => {
+      const { user, modal, consulta, plantilla } = await abrirFormulario();
+      await user.selectOptions(plantilla, "general");
+      await user.click(consulta.getByRole("button", { name: "Cancelar" }));
+      expect(modal.open).toBe(false);
+
+      const fila = screen.getByText("RAD-001", { selector: "button" }).closest("tr");
+      fireEvent.click(within(fila).getByRole("button", { name: "Responder" }));
+      expect(consulta.getByLabelText("Contenido de la respuesta *").value).toBe("");
+      await user.upload(consulta.getByLabelText(/Documentos de respuesta/), crearPdf("soporte.pdf", 32));
+      await user.click(consulta.getByRole("button", { name: "Cancelar" }));
+      expect(modal.open).toBe(true);
+      expect(consulta.getByRole("group", DESCARTE)).toBeTruthy();
+    });
+
+    it("reabre con el borrador si el navegador fuerza el cierre", async () => {
+      const { modal, consulta, contenido } = await abrirFormulario();
+      fireEvent.change(contenido, { target: { value: "Borrador del funcionario." } });
+      modal.removeAttribute("open");
+      fireEvent(modal, new Event("close"));
+      expect(modal.open).toBe(true);
+      expect(contenido.value).toBe("Borrador del funcionario.");
+      expect(consulta.getByRole("group", DESCARTE)).toBeTruthy();
+    });
   });
 
   it("comparte encabezado accesible y tarjetas en Responder con nombres PDF largos", async () => {
@@ -1924,6 +2131,8 @@ describe("consulta de radicados React", () => {
       "Sin plantilla",
       "Respuesta general",
       "Entrega de información",
+      "Información no disponible",
+      "Solicitud no procedente",
     ]);
     expect(consulta.getByText(/Las plantillas solo preparan el texto/)).toBeTruthy();
     expect(plantilla.getAttribute("aria-describedby")).toBe("ayuda-plantilla-respuesta");
@@ -1940,18 +2149,19 @@ describe("consulta de radicados React", () => {
   });
 
   it.each([
-    { errorServidor: "Cada PDF debe pesar máximo 10 MB.", conAdjunto: false },
+    { errorServidor: "Cada PDF debe pesar máximo 10 MB." },
     {
       errorServidor: "El archivo PDF está cifrado o protegido con contraseña y no se puede validar. Adjunta una copia sin protección, si tienes autorización para hacerlo.",
-      conAdjunto: true,
+      protegido: true,
     },
-  ])("mantiene visible el rechazo del servidor: $errorServidor", async ({ errorServidor, conAdjunto }) => {
+  ])("mantiene visible el rechazo del servidor: $errorServidor", async ({ errorServidor, protegido }) => {
     const user = userEvent.setup({ delay: null });
     const selector = await abrirRespuesta();
     const consulta = within(selector.closest("dialog"));
-    const adjuntos = conAdjunto ? [crearPdf("protegido.pdf", 32)] : [];
-    if (conAdjunto) await user.upload(selector, adjuntos);
+    const adjuntos = [crearPdf("protegido.pdf", 32)];
+    await user.upload(selector, adjuntos);
     await user.selectOptions(consulta.getByLabelText("Plantilla institucional"), "general");
+    completarPlantilla(consulta);
     const original = solicitarApi.getMockImplementation();
     solicitarApi.mockImplementation(async (ruta, opciones = {}) => {
       if (opciones.method === "POST") throw new Error(errorServidor);
@@ -1966,7 +2176,7 @@ describe("consulta de radicados React", () => {
     const envio = solicitarApi.mock.calls.find(([, opciones]) => opciones?.method === "POST");
     expect(envio[1].body.getAll("archivos")).toEqual(adjuntos);
     expect(consulta.getByLabelText("Plantilla institucional").value).toBe("general");
-    if (conAdjunto) {
+    if (protegido) {
       expect(consulta.getByText(/protegido.pdf/)).toBeTruthy();
       expect(consulta.getByText("Retira el archivo protegido o selecciona una copia PDF sin contraseña.")).toBeTruthy();
       expect(consulta.getByLabelText(/Contenido de la respuesta/).value).toContain("En atención");
@@ -2659,6 +2869,7 @@ describe("consulta de radicados React", () => {
     const cancelar = within(modal.querySelector(".modal-footer")).getByRole("button", { name: "Cancelar" });
     const plantilla = within(modal).getByLabelText("Plantilla institucional");
     fireEvent.change(plantilla, { target: { value: "general" } });
+    completarPlantilla(within(modal));
     const contenido = within(modal).getByLabelText("Contenido de la respuesta *");
     const texto = contenido.value;
     const adjunto = within(modal).getByLabelText(/Documentos de respuesta/);
@@ -2743,6 +2954,7 @@ describe("consulta de radicados React", () => {
     prepararDialogos();
     const modal = document.querySelector(".respuesta-dialog");
     fireEvent.change(within(modal).getByLabelText("Plantilla institucional"), { target: { value: "general" } });
+    completarRespuesta(within(modal));
     const formulario = modal.querySelector("form");
     fireEvent.submit(formulario);
     fireEvent.submit(formulario);
@@ -2809,6 +3021,7 @@ describe("consulta de radicados React", () => {
     await abrirRespuesta(); prepararDialogos();
     const modal = document.querySelector(".respuesta-dialog");
     fireEvent.change(within(modal).getByLabelText("Plantilla institucional"), { target: { value: "general" } });
+    completarRespuesta(within(modal));
     await act(async () => fireEvent.submit(modal.querySelector("form")));
     expect(within(modal).getByRole("alert")).toBeTruthy();
     expect(modal.open).toBe(true);
@@ -2842,6 +3055,7 @@ describe("consulta de radicados React", () => {
     await abrirRespuesta(); prepararDialogos();
     const modal = document.querySelector(".respuesta-dialog");
     fireEvent.change(within(modal).getByLabelText("Plantilla institucional"), { target: { value: "general" } });
+    completarRespuesta(within(modal));
     await act(async () => fireEvent.submit(modal.querySelector("form")));
     expect(within(modal).getByText(/Respuesta guardada correctamente/)).toBeTruthy();
     if (accion === "cerrar" || accion === "PDF tardío") {

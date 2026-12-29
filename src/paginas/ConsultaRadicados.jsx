@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   EncabezadoAplicacion,
   PiePagina,
@@ -31,6 +32,14 @@ import {
   formatearFechaHoraLocalBogota,
   formatearFechaHoraUtcBogota,
 } from "../servicios/fechas";
+import { CampoRespuesta } from "../componentes/CampoRespuesta";
+import {
+  NOMBRES_PLANTILLA,
+  PLANTILLAS_RESPUESTA,
+  crearTextoPlantilla,
+  dependenciaQueResponde,
+  espaciosPendientes,
+} from "../servicios/plantillas-respuesta";
 
 const ESTADOS_POSIBLES = ["Recibido", "En trámite", "Pendiente"];
 const INDICADORES_DASHBOARD = [
@@ -61,11 +70,6 @@ const ETIQUETAS_ALCANCE_DEPENDENCIA = {
   asignados: "Asignados / seguimiento",
 };
 const LIMITE_ALERTAS = 5;
-const NOMBRES_PLANTILLA = {
-  general: "Respuesta general",
-  informacion: "Entrega de información",
-  traslado: "Traslado por competencia",
-};
 const requiereRespuesta = (radicado) =>
   radicado.requiere_respuesta !== false && radicado.requiere_respuesta !== 0;
 const esFinal = (radicado) =>
@@ -740,8 +744,22 @@ function VistaConsultaRadicados({ usuario }) {
   const solicitudComprobante = useRef(0);
   const comprobanteEnProceso = useRef(false);
   const [respuestaSeleccionada, setRespuestaSeleccionada] = useState(null);
-  const [textoRespuesta, setTextoRespuesta] = useState("");
+  // El texto vive en CampoRespuesta; aquí solo queda lo que cambia la página.
+  const textoRespuesta = useRef("");
+  const [baseRespuesta, setBaseRespuesta] = useState({ texto: "" });
+  const [textoRespuestaCorto, setTextoRespuestaCorto] = useState(true);
+  const [textoRespuestaModificado, setTextoRespuestaModificado] = useState(false);
+  const [pendientesRespuesta, setPendientesRespuesta] = useState(0);
   const [plantillaRespuesta, setPlantillaRespuesta] = useState("");
+  // Plantilla elegida que espera permiso para reemplazar un texto ya escrito.
+  const [plantillaPorAplicar, setPlantillaPorAplicar] = useState(null);
+  const [confirmandoDescarte, setConfirmandoDescarte] = useState(false);
+  const selectorPlantilla = useRef(null);
+  const botonConservarTexto = useRef(null);
+  const botonSeguirEscribiendo = useRef(null);
+  const campoRespuesta = useRef(null);
+  const focoAntesDescarte = useRef(null);
+  const borradorRespuesta = useRef(false);
   // Guardamos la selección en una lista porque el formulario permite varios PDF.
   const [archivosRespuesta, setArchivosRespuesta] = useState([]);
   const [errorArchivosRespuesta, setErrorArchivosRespuesta] = useState("");
@@ -857,6 +875,9 @@ function VistaConsultaRadicados({ usuario }) {
 
   function cerrarRespuesta() {
     if (respuestaEnProceso.current) return;
+    borradorRespuesta.current = false;
+    setPlantillaPorAplicar(null);
+    setConfirmandoDescarte(false);
     limpiarAvisosPortal();
     selectorArchivosRespuestaAbierto.current = false;
     selectorArchivosEntregaAbierto.current = false;
@@ -1252,6 +1273,14 @@ function VistaConsultaRadicados({ usuario }) {
     }
   }, [confirmandoRetiro, publicandoPortal]);
 
+  useEffect(() => {
+    if (plantillaPorAplicar) botonConservarTexto.current?.focus();
+  }, [plantillaPorAplicar]);
+
+  useEffect(() => {
+    if (confirmandoDescarte) botonSeguirEscribiendo.current?.focus();
+  }, [confirmandoDescarte]);
+
   useEffect(
     () => () => {
       // Los enlaces blob son temporales; liberamos memoria al cerrar o cambiar la respuesta.
@@ -1262,13 +1291,76 @@ function VistaConsultaRadicados({ usuario }) {
     [respuestaConsultada],
   );
 
+  // Al escribir, React omite el redibujado mientras estos valores no cambien.
+  function registrarTextoRespuesta(texto, textoPlantilla) {
+    textoRespuesta.current = texto;
+    setTextoRespuestaCorto(texto.trim().length < 10);
+    setTextoRespuestaModificado(Boolean(texto.trim()) && texto !== textoPlantilla);
+    setPendientesRespuesta(espaciosPendientes(texto).length);
+  }
+
+  function reemplazarTextoRespuesta(texto) {
+    setBaseRespuesta({ texto });
+    registrarTextoRespuesta(texto, texto);
+  }
+
+  function aplicarPlantilla(clave) {
+    setPlantillaRespuesta(clave);
+    reemplazarTextoRespuesta(
+      crearTextoPlantilla(clave, { radicado: respuestaSeleccionada, usuario }),
+    );
+  }
+
+  function elegirPlantilla(clave) {
+    if (!textoRespuestaModificado) aplicarPlantilla(clave);
+    else if (clave) setPlantillaPorAplicar(clave);
+    // «Sin plantilla» no trae texto: conserva lo escrito sin preguntar.
+    else setPlantillaRespuesta("");
+  }
+
+  function resolverReemplazo(reemplazar) {
+    if (reemplazar) aplicarPlantilla(plantillaPorAplicar);
+    setPlantillaPorAplicar(null);
+    selectorPlantilla.current?.focus();
+  }
+
+  function irAlEspacioPendiente() {
+    const [espacio] = espaciosPendientes(textoRespuesta.current);
+    if (!espacio || !campoRespuesta.current) return;
+    // Al enfocar después de seleccionar, el navegador lleva la vista a la selección.
+    campoRespuesta.current.setSelectionRange(espacio.inicio, espacio.fin);
+    campoRespuesta.current.focus();
+  }
+
+  // Cierres pedidos por la persona: con un borrador, primero confirma.
+  function solicitarCierreRespuesta() {
+    if (respuestaEnProceso.current || confirmandoDescarte) return;
+    if (!hayBorradorRespuesta) {
+      cerrarRespuesta();
+      return;
+    }
+    focoAntesDescarte.current = document.activeElement;
+    setPlantillaPorAplicar(null);
+    setConfirmandoDescarte(true);
+  }
+
+  function seguirEscribiendo() {
+    // El pie debe volver a mostrarse antes de devolver el foco.
+    flushSync(() => setConfirmandoDescarte(false));
+    const anterior = focoAntesDescarte.current;
+    if (anterior?.isConnected && anterior !== document.body) anterior.focus();
+    else campoRespuesta.current?.focus();
+  }
+
   function abrirFormularioRespuesta(radicado) {
     if (respuestaEnProceso.current) return;
     solicitudRespuesta.current += 1;
     liberarUrlsRespuestaEnCarga();
     setRespuestaConsultada(null);
-    setTextoRespuesta("");
+    reemplazarTextoRespuesta("");
     setPlantillaRespuesta("");
+    setPlantillaPorAplicar(null);
+    setConfirmandoDescarte(false);
     setArchivosRespuesta([]);
     setErrorArchivosRespuesta("");
     setDetalleErrorArchivosRespuesta("");
@@ -1318,9 +1410,17 @@ function VistaConsultaRadicados({ usuario }) {
     if (
       respuestaEnProceso.current ||
       !respuestaSeleccionada ||
-      !textoRespuesta.trim()
+      !textoRespuesta.current.trim()
     )
       return;
+    if (pendientesRespuesta) {
+      irAlEspacioPendiente();
+      return;
+    }
+    if (faltaPdfRespuesta) {
+      botonSeleccionArchivosRespuesta.current?.focus();
+      return;
+    }
     respuestaEnProceso.current = true;
     const solicitud = solicitudRespuesta.current;
     setEnviandoRespuesta(true);
@@ -1328,7 +1428,7 @@ function VistaConsultaRadicados({ usuario }) {
     setMensajeRespuesta("Enviando respuesta…");
     try {
       const datos = new FormData();
-      datos.append("contenido", textoRespuesta.trim());
+      datos.append("contenido", textoRespuesta.current.trim());
       datos.append("plantilla", plantillaRespuesta);
       if (respuestaSeleccionada.radicado_dependencia_id)
         datos.append(
@@ -2075,6 +2175,22 @@ function VistaConsultaRadicados({ usuario }) {
     botonesPestanas.current[id]?.focus();
   }
 
+  const faltaPdfRespuesta = archivosRespuesta.length === 0;
+  // Un aviso a la vez: primero el texto y después el PDF obligatorio (spec 104).
+  let avisoEnvioRespuesta = "";
+  if (pendientesRespuesta === 1)
+    avisoEnvioRespuesta = "Completa 1 espacio de la plantilla para poder enviar.";
+  else if (pendientesRespuesta > 1)
+    avisoEnvioRespuesta = `Completa ${pendientesRespuesta} espacios de la plantilla para poder enviar.`;
+  else if (!textoRespuestaCorto && faltaPdfRespuesta)
+    avisoEnvioRespuesta = "Adjunta al menos un PDF para poder enviar.";
+  const hayBorradorRespuesta = Boolean(
+    respuestaSeleccionada &&
+    (textoRespuestaModificado || archivosRespuesta.length),
+  );
+  useEffect(() => {
+    borradorRespuesta.current = hayBorradorRespuesta;
+  }, [hayBorradorRespuesta]);
   const errorEnvioEsAdjunto = Boolean(
     errorEnvioRespuesta &&
     /pdf|cifrado|protegido|archivo|10 mb/i.test(errorEnvioRespuesta),
@@ -3559,10 +3675,17 @@ function VistaConsultaRadicados({ usuario }) {
 
       <dialog
         ref={dialogoRespuesta}
-        className={`respuesta-dialog${respuestaConsultada && !vistaRegistroEntrega ? " respuesta-dialog--consulta" : ""}`}
+        className={`respuesta-dialog${respuestaConsultada && !vistaRegistroEntrega ? " respuesta-dialog--consulta" : ""}${respuestaSeleccionada ? " respuesta-dialog--formulario" : ""}`}
         aria-labelledby="respuesta-dialogo-titulo"
         onClose={() => {
-          if (!dialogoRespuesta.current?.open) cerrarRespuesta();
+          if (dialogoRespuesta.current?.open) return;
+          if (borradorRespuesta.current) {
+            // Repetir Escape puede cerrar el diálogo sin avisar: se reabre con el borrador.
+            dialogoRespuesta.current.showModal();
+            if (!respuestaEnProceso.current) setConfirmandoDescarte(true);
+            return;
+          }
+          cerrarRespuesta();
         }}
         onCancel={(evento) => {
           if (selectorArchivosRespuestaAbierto.current) {
@@ -3591,7 +3714,9 @@ function VistaConsultaRadicados({ usuario }) {
             return;
           }
           evento.preventDefault();
-          cerrarRespuesta();
+          if (confirmandoDescarte) seguirEscribiendo();
+          else if (plantillaPorAplicar) resolverReemplazo(false);
+          else solicitarCierreRespuesta();
         }}
       >
         {respuestaConsultada && (
@@ -3970,7 +4095,7 @@ function VistaConsultaRadicados({ usuario }) {
                 type="button"
                 className="modal-close"
                 aria-label="Cerrar"
-                onClick={cerrarRespuesta}
+                onClick={solicitarCierreRespuesta}
                 disabled={enviandoRespuesta}
               >
                 ×
@@ -3979,8 +4104,9 @@ function VistaConsultaRadicados({ usuario }) {
             <div className="modal-content">
               <section
                 className="detalle-resumen respuesta-contexto"
-                aria-label="Radicado a responder"
+                aria-labelledby="respuesta-contexto-titulo"
               >
+                <h3 id="respuesta-contexto-titulo">Radicado a responder</h3>
                 <CampoDetalle
                   etiqueta="Asunto"
                   valor={respuestaSeleccionada.asunto_documento || "Sin asunto"}
@@ -3990,6 +4116,26 @@ function VistaConsultaRadicados({ usuario }) {
                   etiqueta="Remitente"
                   valor={respuestaSeleccionada.remitente_nombre}
                 />
+                <CampoDetalle
+                  etiqueta="Tipo de comunicación"
+                  valor={respuestaSeleccionada.tipo_comunicacion}
+                />
+                <CampoDetalle
+                  etiqueta="Dependencia responsable"
+                  valor={dependenciaQueResponde(respuestaSeleccionada)}
+                />
+                <CampoDetalle etiqueta="Fecha límite" clase="respuesta-contexto-plazo">
+                  <span>{formatearFechaDia(respuestaSeleccionada.fecha_limite_actual)}</span>
+                  {mostrarSemaforoDetalle(respuestaSeleccionada) && (
+                    <span className={claseSemaforo(respuestaSeleccionada.semaforo)}>
+                      <i className="semaforo__dot" aria-hidden="true" />
+                      {respuestaSeleccionada.semaforo.texto}
+                    </span>
+                  )}
+                </CampoDetalle>
+                <p className="respuesta-contexto-nota">
+                  Al enviar, el radicado pasa a «Respondido» y la respuesta ya no se puede editar.
+                </p>
               </section>
               <section
                 className="detalle-seccion respuesta-grupo respuesta-grupo--redaccion"
@@ -4001,52 +4147,73 @@ function VistaConsultaRadicados({ usuario }) {
                 </label>
                 <select
                   id="plantilla-respuesta"
+                  ref={selectorPlantilla}
                   aria-describedby="ayuda-plantilla-respuesta"
                   disabled={enviandoRespuesta}
                   value={plantillaRespuesta}
-                  onChange={(e) => {
-                    const plantilla = e.target.value;
-                    setPlantillaRespuesta(plantilla);
-                    if (plantilla === "general")
-                      setTextoRespuesta(
-                        "En atención a su solicitud, nos permitimos informarle que ",
-                      );
-                    else if (plantilla === "informacion")
-                      setTextoRespuesta(
-                        "En atención a su solicitud, adjuntamos la información requerida. ",
-                      );
-                  }}
+                  onChange={(e) => elegirPlantilla(e.target.value)}
                 >
                   <option value="">Sin plantilla</option>
-                  <option value="general">Respuesta general</option>
-                  <option value="informacion">Entrega de información</option>
+                  {PLANTILLAS_RESPUESTA.map(({ clave, nombre }) => (
+                    <option key={clave} value={clave}>{nombre}</option>
+                  ))}
                 </select>
+                {plantillaPorAplicar && (
+                  <div
+                    className="respuesta-confirmacion"
+                    role="group"
+                    aria-labelledby="reemplazo-respuesta-titulo"
+                    aria-describedby="reemplazo-respuesta-ayuda"
+                  >
+                    <div>
+                      <strong id="reemplazo-respuesta-titulo">
+                        ¿Reemplazar el texto escrito?
+                      </strong>
+                      <p id="reemplazo-respuesta-ayuda">
+                        La plantilla «{NOMBRES_PLANTILLA[plantillaPorAplicar]}» sustituirá lo que escribiste.
+                      </p>
+                    </div>
+                    <div className="respuesta-confirmacion-acciones">
+                      <button
+                        type="button"
+                        className="respuesta-boton respuesta-boton--peligro"
+                        disabled={enviandoRespuesta}
+                        onClick={() => resolverReemplazo(true)}
+                      >
+                        Reemplazar
+                      </button>
+                      <button
+                        ref={botonConservarTexto}
+                        type="button"
+                        className="respuesta-boton"
+                        disabled={enviandoRespuesta}
+                        onClick={() => resolverReemplazo(false)}
+                      >
+                        Conservar mi texto
+                      </button>
+                    </div>
+                  </div>
+                )}
                 <p id="ayuda-plantilla-respuesta" className="respuesta-plantilla-ayuda">
                   Las plantillas solo preparan el texto y puedes editarlo antes de enviarlo. Los traslados se gestionan desde la bandeja de traslados.
                 </p>
                 <label htmlFor="contenido-respuesta">
                   Contenido de la respuesta *
                 </label>
-                <textarea
-                  id="contenido-respuesta"
+                <CampoRespuesta
+                  ref={campoRespuesta}
+                  base={baseRespuesta}
                   disabled={enviandoRespuesta}
-                  required
-                  minLength={10}
-                  maxLength={10000}
-                  rows={8}
-                  value={textoRespuesta}
-                  onChange={(e) => setTextoRespuesta(e.target.value)}
-                  placeholder="Redacta la respuesta para el remitente…"
-                  aria-describedby="contador-respuesta"
+                  alCambiar={(texto) =>
+                    registrarTextoRespuesta(
+                      texto,
+                      crearTextoPlantilla(plantillaRespuesta, {
+                        radicado: respuestaSeleccionada,
+                        usuario,
+                      }),
+                    )
+                  }
                 />
-                <p
-                  id="contador-respuesta"
-                  className={`respuesta-contador${textoRespuesta.trim().length < 10 ? " respuesta-contador--corto" : ""}`}
-                >
-                  {textoRespuesta.length.toLocaleString("es-CO")} / 10.000
-                  caracteres
-                  {textoRespuesta.trim().length < 10 && " · mínimo 10"}
-                </p>
               </section>
               <section
                 className="detalle-seccion respuesta-grupo respuesta-grupo--adjuntos"
@@ -4085,13 +4252,13 @@ function VistaConsultaRadicados({ usuario }) {
                       PDF
                     </span>
                     <p className="respuesta-adjuntos-selector__titulo">
-                      Adjunta documentos de soporte (opcional)
+                      Adjunta los documentos de la respuesta *
                     </p>
                     <p
                       id="ayuda-adjuntos-respuesta"
                       className="respuesta-adjuntos-selector__ayuda"
                     >
-                      Hasta 5 archivos PDF opcionales · Máximo 10 MB por archivo
+                      De 1 a 5 archivos PDF · Máximo 10 MB por archivo
                     </p>
                     <div className="respuesta-adjuntos-selector__acciones">
                       <button
@@ -4250,10 +4417,63 @@ function VistaConsultaRadicados({ usuario }) {
                 )}
               </div>
             )}
-            <div className="modal-footer">
+            {confirmandoDescarte && (
+              <div
+                className="respuesta-confirmacion respuesta-confirmacion--pie"
+                role="group"
+                aria-labelledby="descarte-respuesta-titulo"
+                aria-describedby="descarte-respuesta-ayuda"
+              >
+                <div>
+                  <strong id="descarte-respuesta-titulo">
+                    ¿Descartar la respuesta?
+                  </strong>
+                  <p id="descarte-respuesta-ayuda">
+                    Se perderán el texto y los PDF que no has enviado.
+                  </p>
+                </div>
+                <div className="respuesta-confirmacion-acciones">
+                  <button
+                    type="button"
+                    className="respuesta-boton respuesta-boton--peligro"
+                    onClick={cerrarRespuesta}
+                  >
+                    Descartar
+                  </button>
+                  <button
+                    ref={botonSeguirEscribiendo}
+                    type="button"
+                    className="respuesta-boton"
+                    onClick={seguirEscribiendo}
+                  >
+                    Seguir escribiendo
+                  </button>
+                </div>
+              </div>
+            )}
+            <div className="modal-footer" hidden={confirmandoDescarte}>
+              <div className="respuesta-pendientes">
+                <p id="respuesta-pendientes-aviso" role="status">
+                  {avisoEnvioRespuesta}
+                </p>
+                {avisoEnvioRespuesta && (
+                  <button
+                    type="button"
+                    className="respuesta-boton"
+                    disabled={enviandoRespuesta}
+                    onClick={
+                      pendientesRespuesta
+                        ? irAlEspacioPendiente
+                        : () => botonSeleccionArchivosRespuesta.current?.focus()
+                    }
+                  >
+                    {pendientesRespuesta ? "Ir al espacio" : "Ir a adjuntos"}
+                  </button>
+                )}
+              </div>
               <button
                 type="button"
-                onClick={cerrarRespuesta}
+                onClick={solicitarCierreRespuesta}
                 disabled={enviandoRespuesta}
               >
                 Cancelar
@@ -4261,8 +4481,11 @@ function VistaConsultaRadicados({ usuario }) {
               <button
                 type="submit"
                 className="respuesta-enviar"
-                disabled={
-                  enviandoRespuesta || textoRespuesta.trim().length < 10
+                disabled={enviandoRespuesta || textoRespuestaCorto}
+                // Sigue enfocable: al pulsarlo lleva a lo que falta.
+                aria-disabled={Boolean(avisoEnvioRespuesta) || undefined}
+                aria-describedby={
+                  avisoEnvioRespuesta ? "respuesta-pendientes-aviso" : undefined
                 }
               >
                 {enviandoRespuesta ? "Enviando respuesta…" : "Enviar respuesta"}

@@ -20,6 +20,9 @@ inicia acciones de traslado.
 
 # Comportamiento esperado
 
+> La [FE-103](103-redisenio-formulario-respuesta-y-plantillas.md) reemplaza los textos y
+> las opciones del selector. Sigue vigente que las plantillas no inician traslados.
+
 - El selector muestra `Sin plantilla`, `Respuesta general` y `Entrega de información`.
 - Las dos plantillas preparan texto editable para la respuesta.
 - La ayuda contextual explica que los traslados se gestionan desde su bandeja.

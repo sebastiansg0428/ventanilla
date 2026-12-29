@@ -636,19 +636,36 @@ Enviar respuesta se distingue como accion principal; Cerrar/Cancelar son
 secundarias. Los campos muestran foco visible y estados deshabilitados.
 El cuerpo tiene desplazamiento interno y mantiene encabezado y acciones
 fuera de ese desplazamiento. En movil los datos se apilan y los nombres PDF
-largos se ajustan sin ensanchar el dialogo. El ancho maximo se conserva en 54rem.
+largos se ajustan sin ensanchar el dialogo.
 
-El modal admite hasta 5 PDFs de hasta 10 MB (10.485.760 bytes) cada uno.
+Desde 900 px, Responder muestra redacción y adjuntos a la izquierda y, a la derecha,
+la ficha del radicado con su fecha límite y semáforo. Con menos ancho queda en una
+columna. Ver `specs/103-redisenio-formulario-respuesta-y-plantillas.md`.
+
+### Plantillas y borrador
+
+Hay cuatro plantillas fijas en `src/servicios/plantillas-respuesta.js`: **Respuesta
+general**, **Entrega de información**, **Información no disponible** y **Solicitud no
+procedente**. Incluyen saludo, referencia al radicado y cierre con quien responde y su
+dependencia. El texto se puede editar antes de enviarlo y las plantillas no citan normas.
+
+Si el texto fue modificado, cambiar de plantilla pregunta antes de reemplazarlo. Los
+espacios entre corchetes de las plantillas bloquean **Enviar respuesta** hasta
+completarlos: **Ir al espacio**, o pulsar el botón bloqueado, lleva al que falta. **Cancelar**, la X y Escape piden confirmación
+cuando hay texto propio o PDF.
+
+El modal admite de 1 a 5 PDFs de hasta 10 MB (10.485.760 bytes) cada uno.
 Una selección inválida muestra una alerta fuera del cuerpo desplazable y
 conserva los adjuntos válidos anteriores, el contenido y la plantilla. La lista
 de archivos seleccionados indica qué documentos se enviarán aunque el selector
 nativo quede vacío tras el rechazo. Una selección válida nueva reemplaza la
-anterior; los adjuntos siguen siendo opcionales.
+anterior. Desde FE-104 se exige al menos un PDF: sin él, **Enviar respuesta** queda
+bloqueado y lleva a los adjuntos; el servidor también lo rechaza (FEAT-116).
 
 Mientras se envía la respuesta, se bloquean los campos, el cierre, Cancelar y
 Escape, y no se permite un segundo envío simultáneo. Si falla, se conservan el
 contenido, la plantilla y los PDFs para corregir o reintentar; si se confirma,
-se actualiza la asignación correspondiente y se cierra el modal.
+se actualiza la asignación correspondiente y el modal queda abierto en consulta.
 
 En Consulta, cerrar o cambiar un detalle o respuesta invalida sus lecturas
 pendientes: una solicitud tardía no puede reabrir el modal ni mostrar documentos
@@ -741,8 +758,8 @@ mientras se desplaza el contenido, también en pantallas estrechas.
 El modal de respuesta usa el mismo ancho y estilo. En modo consulta muestra un
 resumen (responsable, dependencia, fecha de envío y plantilla como etiqueta), el
 contenido de la respuesta y los PDF adjuntos con su tamaño. En modo redacción
-resume el radicado a responder (asunto y remitente) y separa las secciones
-Redacción, con contador de caracteres, y Adjuntos de la respuesta.
+resume el radicado a responder (asunto, remitente, tipo, dependencia y fecha límite)
+y separa las secciones Redacción, con contador de caracteres, y Adjuntos de la respuesta.
 
 Aplica `021_audit_log_radicados.sql` después de la migración 020 antes de
 esperar que el nuevo registro de eventos funcione en el backend.
