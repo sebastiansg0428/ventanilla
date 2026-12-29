@@ -309,6 +309,20 @@ Al cerrar o perder acceso se descartan resultados tardíos y se liberan los enla
 temporales. Abrir después desde **Ver respuesta** no repite la confirmación de
 guardado. No se cambian permisos ni el circuito interno o externo.
 
+Publicar o retirar en el portal tampoco muestra esa confirmación: tiene su propio
+aviso dentro de **Portal ciudadano**, que se descarta al cerrar o abrir otro
+radicado. Si falla la lectura posterior, el modal sigue abierto y permite reintentar.
+
+### Consulta de la respuesta
+
+Desde 900 px el modal muestra contenido, documentos y entrega a la izquierda, y una
+ficha fija a la derecha con el estado, el portal y los datos de la respuesta. Con
+menos ancho queda en una columna: contenido, ficha, documentos y entrega. El diseño
+es igual para todos los roles; **Portal ciudadano** solo aparece en externos para
+Ventanilla y Administrador. Ofrece una acción según el estado: **Publicar respuesta
+en portal** o **Retirar del portal**, que pide confirmación. Con acuse ciudadano no
+hay acción y se explica el motivo. Ver `specs/102-redisenio-respuesta-institucional.md`.
+
 ## Respuestas internas digitales
 
 Para internos individuales, responde únicamente la dependencia responsable.
@@ -393,6 +407,9 @@ y solo el contenido se desplaza. **Volver al historial** conserva el borrador y 
 mientras el componente siga montado; la lista permite quitar esos archivos.
 El formulario coloca el foco en Canal al abrir y vuelve al resumen tras confirmar.
 El historial usa tarjetas y solo muestra paginación si hay más de una página.
+Un registro anulado muestra quién lo anuló, el motivo y la fecha; **Ver datos del
+registro** despliega el resto y sus PDF. Los eventos del portal forman una línea de
+tiempo: solo se agrupan los accesos ciudadanos seguidos, con cada fecha desplegable.
 Solo Ventanilla/administrador registran o anulan; funcionarios con acceso actual
 consultan. Internos, globales y documentos sin respuesta no muestran el módulo.
 Requiere backend con **025** activada; **aplicada y verificada en desarrollo**

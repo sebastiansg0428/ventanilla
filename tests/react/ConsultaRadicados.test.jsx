@@ -641,6 +641,145 @@ describe("consulta de radicados React", () => {
       body: JSON.stringify({ respuesta_id: 91, accion: "publicar" }),
     }));
     expect(await consulta.findByText(/Publicada por Ventanilla fixture/)).toBeTruthy();
+    expect(consulta.getByText("Respuesta publicada en el portal ciudadano.")).toBeTruthy();
+    expect(consulta.queryByText(/Respuesta guardada correctamente/)).toBeNull();
+    expect(consulta.queryByRole("button", { name: "Publicar respuesta en portal" })).toBeNull();
+    expect(consulta.getByRole("button", { name: "Retirar del portal" })).toBeTruthy();
+    expect(modal.textContent).not.toContain("m..");
+  });
+
+  describe("FE-102: portal en la ficha de la respuesta", () => {
+    // Dos externos respondidos; `portal` guarda lo que confirmaría el servidor.
+    async function abrirConPortal({ publicada = true, acuse = null, alPublicar, alLeer, radicado = {} } = {}) {
+      const radicados = crearRadicados();
+      for (const fila of radicados.slice(0, 2)) Object.assign(fila, { tipo_comunicacion: "Externa", estado: "Respondido" });
+      Object.assign(radicados[0], radicado);
+      const portal = { publicada, lecturas: 0 };
+      const base = solicitarApi.getMockImplementation();
+      solicitarApi.mockImplementation(async (ruta, opciones) => {
+        if (ruta.startsWith("/api/radicados?")) return paginaRadicados(radicados, ruta);
+        if (ruta.endsWith("/respuesta/publicacion")) {
+          await alPublicar?.();
+          portal.publicada = JSON.parse(opciones.body).accion === "publicar";
+          return respuestaJson({ success: true });
+        }
+        if (/\/respuesta$/.test(ruta)) {
+          portal.lecturas += 1;
+          await alLeer?.(portal.lecturas);
+          return respuestaJson({ success: true, respuesta: {
+            id: 91, funcionario_nombre: "Funcionario fixture", fecha_envio: "2026-10-21 11:30:00",
+            contenido: `Contenido de ${ruta.split("/")[3]}`, documentos: [],
+            publicacion_portal_estado: portal.publicada ? "publicada" : "retirada",
+            publicacion_portal_actor_nombre: "Ventanilla fixture",
+            publicacion_portal_fecha_utc: "2026-10-21 12:00:00",
+            portal_acuse_confirmado_en: acuse,
+          } });
+        }
+        return base(ruta, opciones);
+      });
+      simularUrlsBlob("blob:portal");
+      await abrirConsulta(); prepararDialogos();
+      const modal = document.querySelector(".respuesta-dialog");
+      const consulta = within(modal);
+      const ver = async (numero) => {
+        const fila = screen.getByText(numero, { selector: "button" }).closest("tr");
+        await act(async () => fireEvent.click(within(fila).getByRole("button", { name: "Ver respuesta" })));
+      };
+      await ver("RAD-001");
+      return { modal, consulta, ver, portal };
+    }
+    const publicaciones = () => solicitarApi.mock.calls.filter(([ruta]) => ruta.endsWith("/respuesta/publicacion"));
+    const pulsar = (consulta, name) => act(async () => fireEvent.click(consulta.getByRole("button", { name })));
+
+    it("pide confirmación para retirar; Cancelar y Escape no envían nada", async () => {
+      const { modal, consulta } = await abrirConPortal();
+      await pulsar(consulta, "Retirar del portal");
+      expect(consulta.getByRole("group", { name: "¿Retirar la respuesta del portal?" })).toBeTruthy();
+      expect(document.activeElement).toBe(consulta.getByRole("button", { name: "Cancelar" }));
+      await pulsar(consulta, "Cancelar");
+      expect(document.activeElement).toBe(consulta.getByRole("button", { name: "Retirar del portal" }));
+
+      await pulsar(consulta, "Retirar del portal");
+      const escape = new Event("cancel", { cancelable: true });
+      fireEvent(modal, escape);
+      expect(escape.defaultPrevented).toBe(true);
+      expect(modal.hasAttribute("open")).toBe(true);
+      expect(consulta.queryByRole("group", { name: "¿Retirar la respuesta del portal?" })).toBeNull();
+      expect(document.activeElement).toBe(consulta.getByRole("button", { name: "Retirar del portal" }));
+      expect(publicaciones()).toHaveLength(0);
+    });
+
+    it("retira al confirmar y vuelve a ofrecer la publicación", async () => {
+      const { consulta } = await abrirConPortal();
+      await pulsar(consulta, "Retirar del portal");
+      await pulsar(consulta, "Sí, retirar");
+      expect(publicaciones().map(([, o]) => JSON.parse(o.body))).toEqual([{ respuesta_id: 91, accion: "retirar" }]);
+      expect(consulta.getByText("Respuesta retirada del portal ciudadano.")).toBeTruthy();
+      expect(consulta.getByRole("button", { name: "Publicar respuesta en portal" })).toBeTruthy();
+      expect(consulta.queryByRole("button", { name: "Retirar del portal" })).toBeNull();
+      expect(consulta.queryByText(/Respuesta guardada correctamente/)).toBeNull();
+    });
+
+    it("muestra el conflicto del servidor y conserva la publicación", async () => {
+      const { consulta } = await abrirConPortal({ alPublicar: () => {
+        throw Object.assign(new Error("No se puede retirar después del acuse."), { status: 409 });
+      } });
+      await pulsar(consulta, "Retirar del portal");
+      await pulsar(consulta, "Sí, retirar");
+      expect(consulta.getByRole("alert").textContent).toBe("No se puede retirar después del acuse.");
+      expect(document.activeElement).toBe(consulta.getByRole("button", { name: "Retirar del portal" }));
+    });
+
+    it("con acuse confirmado explica el bloqueo y no ofrece acciones", async () => {
+      const { consulta } = await abrirConPortal({ acuse: "2026-10-21 13:00:00" });
+      expect(consulta.getByText(/El ciudadano confirmó la recepción/)).toBeTruthy();
+      expect(consulta.queryByRole("button", { name: "Retirar del portal" })).toBeNull();
+      expect(consulta.queryByRole("button", { name: "Publicar respuesta en portal" })).toBeNull();
+    });
+
+    it("no muestra el aviso de un radicado al abrir otro", async () => {
+      const { consulta, ver } = await abrirConPortal({ publicada: false });
+      await pulsar(consulta, "Publicar respuesta en portal");
+      expect(consulta.getByText("Respuesta publicada en el portal ciudadano.")).toBeTruthy();
+      fireEvent.click(consulta.getAllByRole("button", { name: "Cerrar" })[0]);
+      await ver("RAD-002");
+      expect(consulta.getByText("Contenido de RAD-002")).toBeTruthy();
+      expect(consulta.queryByText("Respuesta publicada en el portal ciudadano.")).toBeNull();
+    });
+
+    it("cerrar durante la publicación no reabre el modal", async () => {
+      const espera = diferida();
+      const { modal, consulta, portal } = await abrirConPortal({ publicada: false, alPublicar: () => espera.promise });
+      await pulsar(consulta, "Publicar respuesta en portal");
+      fireEvent.click(consulta.getAllByRole("button", { name: "Cerrar" })[0]);
+      await act(async () => espera.resolve());
+      expect(portal.publicada).toBe(true);
+      expect(portal.lecturas).toBe(1);
+      expect(modal.hasAttribute("open")).toBe(false);
+    });
+
+    it("si falla la lectura tras publicar conserva el modal y reintenta sin repetir el envío", async () => {
+      const { modal, consulta } = await abrirConPortal({ publicada: false, alLeer: (lectura) => {
+        if (lectura === 2) throw new Error("Fallo ficticio de lectura");
+      } });
+      await pulsar(consulta, "Publicar respuesta en portal");
+      expect(modal.hasAttribute("open")).toBe(true);
+      expect(consulta.getByRole("alert").textContent).toContain("Fallo ficticio de lectura");
+      expect(consulta.getByText("Respuesta publicada en el portal ciudadano.")).toBeTruthy();
+      expect(consulta.queryByText(/Respuesta guardada correctamente/)).toBeNull();
+      await pulsar(consulta, "Reintentar consulta de respuesta");
+      expect(consulta.getByText("Contenido de RAD-001")).toBeTruthy();
+      expect(publicaciones()).toHaveLength(1);
+    });
+
+    it("el funcionario ve el estado y los datos, sin la sección del portal", async () => {
+      confirmarSesion.mockResolvedValue({ ...usuario, rol: "funcionario", dependencia_id: 3 });
+      const { consulta } = await abrirConPortal();
+      const ficha = within(consulta.getByRole("complementary", { name: "Estado y datos de la respuesta" }));
+      expect(ficha.getByText("Respondido")).toBeTruthy();
+      expect(ficha.getByText("Funcionario fixture")).toBeTruthy();
+      expect(ficha.queryByText("Portal ciudadano")).toBeNull();
+    });
   });
 
   it("bloquea cierre y Escape durante confirmacion de entrega sin afectar la respuesta", async () => {

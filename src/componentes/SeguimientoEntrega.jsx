@@ -54,6 +54,15 @@ function fechaEventoPortal(evento) {
     ? formatearFechaHoraLocalBogota(evento.ocurrido_en_utc)
     : formatearFechaHoraUtcBogota(evento.ocurrido_en_utc);
 }
+// Junta solo accesos seguidos; publicaciones, retiros, descargas y acuses quedan siempre separados.
+export function agruparAccesosPortal(eventos) {
+  return eventos.reduce((grupos, evento) => {
+    const anterior = grupos.at(-1);
+    if (evento.tipo === "acceso" && anterior?.[0].tipo === "acceso") anterior.push(evento);
+    else grupos.push([evento]);
+    return grupos;
+  }, []);
+}
 async function confirmar(ruta, opciones) {
   const datos = await solicitarConTiempo(ruta, opciones, TIEMPOS_SOLICITUD.entrega,
     "No se pudo confirmar la entrega dentro del tiempo esperado. La confirmación quedó pendiente; consulta el historial antes de reintentar.",
@@ -471,6 +480,25 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
     }
     setRegistrando(true); setAnularId(null); setError(""); setBloqueoConflicto(false);
   }
+  const eventosPortal = historial?.eventos_portal?.filter(evento => evento.tipo !== "respuesta_registrada") || [];
+  function mostrarDatosRegistro(registro) {
+    return <>
+      <dl className="traslados-datos">
+        {[["Canal", CANALES[registro.canal]], ["Destinatario", registro.destinatario], [registro.canal === "presencial" ? "Lugar de entrega" : "Destino", registro.destino],
+          [registro.fecha_real_declarada ? "Fecha real de la actuación" : "Fecha de actuación histórica", fecha(registro.fecha_actuacion_utc)], ["Registrado en el sistema", fecha(registro.creado_en_utc)],
+          ["Responsable", registro.actor_nombre], ["Observaciones", registro.observaciones || "Sin observaciones"]]
+          .map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+      </dl>
+      {!registro.fecha_real_declarada && <p className="entregas-aviso">Registro histórico: la fecha conserva el significado de su formulario original; no se reconstruyó una fecha real.</p>}
+      {registro.justificacion_fecha_anterior && <p className="entregas-aviso"><strong>Justificación de fecha anterior: </strong>{registro.justificacion_fecha_anterior}</p>}
+      <ul className="detalle-archivos">{registro.evidencias.map(e => <li key={e.id}>
+        <span>{e.origen === "documento_respuesta" ? "Documento de respuesta" :
+          e.origen === "evidencia_adicional" ? "Evidencia adicional" : "Adjunto histórico"}</span>
+        {urls[e.id] ? <a href={urls[e.id]} target="_blank" rel="noreferrer">{e.nombre_archivo}</a>
+          : <button className="entregas-boton entregas-boton--secundario" type="button" disabled={ocupado} onClick={() => descargar(registro.id, e.id)}>Abrir evidencia: {e.nombre_archivo}</button>}
+      </li>)}</ul>
+    </>;
+  }
   const accionesRegistro = <div className="entregas-acciones entregas-campo--ancho">
     <button className="entregas-boton" type="button" disabled={ocupado || consultandoIntento}
       onClick={bloqueado && !modoNuevaClave ? consultarHistorial : volverAlHistorial}>
@@ -513,6 +541,8 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
         {modoNuevaClave ? "Editar nuevo intento" : "Reabrir intento pendiente"}
       </button>}
     </div>
+    {abierto && central && historial?.resumen === "entrega_acreditada" && !anularId &&
+      <p className="entregas-aviso">Existe entrega acreditada vigente. Para corregirla, primero anula el registro con motivo.</p>}
     </div>
     {abierto && <>
       <div id="entregas-contenido" className="entregas-contenido">
@@ -543,39 +573,38 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
             <h4>{RESULTADOS[registro.resultado]}{registro.anulado_en_utc ? " · Anulado" : ""}</h4>
             <span className="entregas-referencia">Registro #{registro.id}</span>
           </div>
-          <dl className="traslados-datos">
-            {[["Canal", CANALES[registro.canal]], ["Destinatario", registro.destinatario], [registro.canal === "presencial" ? "Lugar de entrega" : "Destino", registro.destino],
-              [registro.fecha_real_declarada ? "Fecha real de la actuación" : "Fecha de actuación histórica", fecha(registro.fecha_actuacion_utc)], ["Registrado en el sistema", fecha(registro.creado_en_utc)],
-              ["Responsable", registro.actor_nombre], ["Observaciones", registro.observaciones || "Sin observaciones"]]
-              .map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
-          </dl>
-          {!registro.fecha_real_declarada && <p className="entregas-aviso">Registro histórico: la fecha conserva el significado de su formulario original; no se reconstruyó una fecha real.</p>}
-          {registro.justificacion_fecha_anterior && <p className="entregas-aviso"><strong>Justificación de fecha anterior: </strong>{registro.justificacion_fecha_anterior}</p>}
-          {registro.anulado_en_utc && <p className="entregas-anulacion">Anulado por {registro.anulador_nombre}: {registro.motivo_anulacion} · {fecha(registro.anulado_en_utc)}</p>}
-          <ul className="detalle-archivos">{registro.evidencias.map(e => <li key={e.id}>
-            <span>{e.origen === "documento_respuesta" ? "Documento de respuesta" :
-              e.origen === "evidencia_adicional" ? "Evidencia adicional" : "Adjunto histórico"}</span>
-            {urls[e.id] ? <a href={urls[e.id]} target="_blank" rel="noreferrer">{e.nombre_archivo}</a>
-              : <button className="entregas-boton entregas-boton--secundario" type="button" disabled={ocupado} onClick={() => descargar(registro.id, e.id)}>Abrir evidencia: {e.nombre_archivo}</button>}
-          </li>)}</ul>
+          {registro.anulado_en_utc ? <>
+            <p className="entregas-anulacion">Anulado por {registro.anulador_nombre}: {registro.motivo_anulacion} · {fecha(registro.anulado_en_utc)}</p>
+            <details className="entregas-desplegable">
+              <summary>Ver datos del registro {registro.id}</summary>
+              <div>{mostrarDatosRegistro(registro)}</div>
+            </details>
+          </> : mostrarDatosRegistro(registro)}
           {central && !registro.anulado_en_utc && <button className="entregas-boton entregas-boton--peligro"
             type="button" disabled={cerrado}
             onClick={e => { anularBoton.current = e.currentTarget; setAnularId(registro.id); setRegistrando(false); setMotivo(""); setError(""); }}>Anular registro {registro.id}</button>}
         </article>)}</div>}
-         {historial.eventos_portal?.filter(evento => evento.tipo !== "respuesta_registrada").length > 0 && <section className="entregas-historial entregas-historial--portal" aria-labelledby="entregas-portal-titulo">
-           <h4 id="entregas-portal-titulo">Trazabilidad del portal web</h4>
-           {historial.eventos_portal.filter(evento => evento.tipo !== "respuesta_registrada").map((evento, indice) => <article
-            key={`${evento.tipo}:${evento.ocurrido_en_utc}:${indice}`}
-            className="entregas-tarjeta entregas-tarjeta--portal">
-            <div className="entregas-tarjeta-cabecera">
-              <h5>{evento.titulo}</h5>
-              <span className="entregas-referencia">Portal web</span>
-            </div>
-            <dl className="traslados-datos">
-              <div><dt>Fecha</dt><dd>{fechaEventoPortal(evento)}</dd></div>
-              {evento.actor_nombre && <div><dt>Responsable</dt><dd>{evento.actor_nombre}{evento.actor_rol ? ` · ${evento.actor_rol}` : ""}</dd></div>}
-            </dl>
-          </article>)}
+        {eventosPortal.length > 0 && <section className="entregas-historial entregas-historial--portal" aria-labelledby="entregas-portal-titulo">
+          <div className="entregas-tarjeta-cabecera">
+            <h4 id="entregas-portal-titulo">Trazabilidad del portal web</h4>
+            <span className="entregas-referencia">Portal web</span>
+          </div>
+          <ol className="entregas-linea">
+            {agruparAccesosPortal(eventosPortal).map(grupo => {
+              const [evento] = grupo;
+              const clave = `${evento.tipo}:${evento.ocurrido_en_utc}:${eventosPortal.indexOf(evento)}`;
+              return <li key={clave} className={`entregas-linea-evento entregas-linea-evento--${evento.tipo}`}>
+                {grupo.length > 1 ? <details className="entregas-desplegable">
+                  <summary><span>{evento.titulo} · {grupo.length} veces</span> <span className="entregas-linea-fecha">Último: {fechaEventoPortal(evento)}</span></summary>
+                  <ul>{grupo.map((acceso, indice) => <li key={`${acceso.ocurrido_en_utc}:${indice}`}>{fechaEventoPortal(acceso)}</li>)}</ul>
+                </details> : <>
+                  <h5>{evento.titulo}</h5>
+                  <span className="entregas-linea-fecha">{fechaEventoPortal(evento)}</span>
+                  {evento.actor_nombre && <p>{evento.actor_nombre}{evento.actor_rol ? ` · ${evento.actor_rol}` : ""}</p>}
+                </>}
+              </li>;
+            })}
+          </ol>
         </section>}
         {historial.paginas > 1 && <nav aria-label="Páginas de entregas">
           <button className="entregas-boton" type="button" disabled={cerrado || cargando || pagina === 1} onClick={() => setPagina(p => p - 1)}>Anterior</button>
@@ -762,7 +791,7 @@ export function SeguimientoEntrega({ radicado, usuario, alProceso, alPerderAcces
             <span>Confirmo que la entrega ocurrió al destinatario indicado y que la constancia adjunta corresponde a la recepción.</span>
           </label>}
           {contenedorAcciones ? createPortal(accionesRegistro, contenedorAcciones) : accionesRegistro}
-        </form> : historial.resumen === "entrega_acreditada" ? <p className="entregas-aviso">Existe entrega acreditada vigente. Para corregirla, primero anula el registro con motivo.</p> : null)}
+        </form> : null)}
       </>}
       </div>
     </>}

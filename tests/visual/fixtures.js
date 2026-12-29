@@ -130,6 +130,45 @@ export const DETALLES = {
     semaforo: { nivel: "completado", texto: "Enterado" },
   },
 };
+// Respuestas sintéticas para la vista «Respuesta institucional» (FE-102).
+export const RESPUESTAS = {
+  entregada: { ...RADICADO, tipo_comunicacion: "Externa", estado: "Entregado", semaforo: { nivel: "completado", texto: "Completado" } },
+  pendiente: { ...RADICADO, tipo_comunicacion: "Externa", estado: "Respondido", semaforo: { nivel: "completado", texto: "Completado" } },
+  interna: { ...RADICADO, tipo_comunicacion: "Interna", estado: "Respondido", semaforo: { nivel: "completado", texto: "Completado" } },
+};
+const registroEntrega = (id, datos = {}) => ({
+  id, canal: "presencial", resultado: "entrega_acreditada", destinatario: "Persona destinataria sintética",
+  destino: "Alcaldía municipal - Ventanilla única", actor_nombre: "Administrador Visual", observaciones: "",
+  fecha_real_declarada: true, fecha_actuacion_utc: "2026-12-02 20:56:00.000000", creado_en_utc: "2026-12-02 20:56:30.000000",
+  anulado_en_utc: null,
+  evidencias: [
+    { id: id * 10 + 1, nombre_archivo: "CONSTANCIA_DE_RECEPCION_CON_UN_NOMBRE_BASTANTE_LARGO_2026.pdf", tamano_bytes: 2048, sha256: "a".repeat(64), origen: "evidencia_adicional" },
+    { id: id * 10 + 2, nombre_archivo: "oficio-respuesta.pdf", tamano_bytes: 2048, sha256: "b".repeat(64), origen: "documento_respuesta" },
+  ],
+  ...datos,
+});
+const eventoPortal = (tipo, hora, titulo = "Ciudadano accedió al portal", datos = {}) => ({
+  tipo, titulo, ocurrido_en_utc: `2026-12-02 ${hora}:00.000000`, ...datos,
+});
+const ACTOR_PORTAL = { actor_nombre: "Administrador Visual", actor_rol: "administrador" };
+const HISTORIAL_ENTREGADA = {
+  registros: [
+    registroEntrega(34),
+    registroEntrega(33, {
+      observaciones: "Se hace entrega de la respuesta al ciudadano en ventanilla.",
+      anulado_en_utc: "2026-12-02 20:55:00.000000", anulador_nombre: "Administrador Visual",
+      motivo_anulacion: "Corrección sintética de la constancia adjunta.",
+    }),
+  ],
+  resumen: "entrega_acreditada", total: 2, paginas: 1,
+  eventos_portal: [
+    eventoPortal("acceso", "21:00"),
+    eventoPortal("publicacion", "20:59", "Respuesta publicada en portal", ACTOR_PORTAL),
+    eventoPortal("acceso", "20:57"), eventoPortal("acceso", "20:32"),
+    eventoPortal("descarga", "20:20", "PDF descargado: oficio-respuesta-con-un-nombre-de-archivo-bastante-largo-2026.pdf"),
+    ...["20:16", "20:14", "20:08", "20:00", "19:59"].map((hora) => eventoPortal("acceso", hora)),
+  ],
+};
 const eventoDetalle = (id, event_type, ocurrido_en_utc, datos = {}) => ({
   id, event_type, ocurrido_en_utc, actor_id: 1, actor_name: "Administrador Visual",
   dependencia_nombre: "Oficina de Planeación", ...datos,
@@ -172,6 +211,7 @@ export async function mockApi(page, {
   vencido = false,
   alertas = 0,
   detalle = null,
+  respuesta = null,
 } = {}) {
   const calls = [];
   let trasladoPendiente = pendingTraslado ? {
@@ -376,6 +416,33 @@ export async function mockApi(page, {
     if (path.startsWith("/api/radicados/") && path.endsWith("/historial")) {
       return jsonResponse(route, { success: true, historial: [], eventos: [], cursor: null, hayMas: false });
     }
+    if (respuesta && path.startsWith("/api/radicados/") && path.endsWith("/entregas")) {
+      return jsonResponse(route, {
+        success: true, automatico_disponible: true, fecha_real_disponible: true, pagina: 1,
+        ...(respuesta === "entregada" ? HISTORIAL_ENTREGADA
+          : { registros: [], resumen: "pendiente_de_envio", total: 0, paginas: 0, eventos_portal: [] }),
+      });
+    }
+    if (respuesta && path.startsWith("/api/radicados/") && path.endsWith("/respuesta")) {
+      const publicada = respuesta === "entregada";
+      return jsonResponse(route, {
+        success: true,
+        respuesta: {
+          id: 90,
+          funcionario_nombre: "Funcionario Visual",
+          dependencia_responsable: "Talento Humano",
+          plantilla: "informacion",
+          fecha_envio: "2026-12-02 15:06:00",
+          numero_radicado_respuesta: respuesta === "interna" ? null : "RAD-20261202-0090",
+          contenido: "En atención a su solicitud, adjuntamos la información requerida.\n\nEste contenido sintético ocupa varias líneas para comprobar la lectura.",
+          documentos: [{ id: 1, nombre_archivo: "OFICIO_DE_RESPUESTA_CON_UN_NOMBRE_DE_ARCHIVO_BASTANTE_LARGO_2026.pdf", ruta_archivo: "respuestas/oficio.pdf", tamano_bytes: 3145728 }],
+          publicacion_portal_estado: publicada ? "publicada" : null,
+          publicacion_portal_actor_nombre: publicada ? "Administrador Visual" : null,
+          publicacion_portal_fecha_utc: publicada ? "2026-12-02 20:59:00" : null,
+          portal_acuse_confirmado_en: null,
+        },
+      });
+    }
     if (delivery && path.startsWith("/api/radicados/") && path.endsWith("/entregas/documentos-respuesta")) {
       return jsonResponse(route, { success: true, documentos: [], fecha_respuesta_epoch: 1795964400 });
     }
@@ -418,7 +485,8 @@ export async function mockApi(page, {
         : radicadoBase;
       const radicados = emptyRadicados ? [] : [vencido
         ? { ...radicadoFinal, semaforo: { nivel: "vencido", texto: "Vencido (3 días)" } }
-        : (detalle && !enviados ? DETALLES[detalle] : radicadoFinal)];
+        : (respuesta && !enviados ? RESPUESTAS[respuesta]
+          : (detalle && !enviados ? DETALLES[detalle] : radicadoFinal))];
       return jsonResponse(route, {
         success: true,
         radicados,

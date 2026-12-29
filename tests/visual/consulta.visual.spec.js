@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import {
   ADMIN_USER,
   DETALLES,
+  RESPUESTAS,
   FUNCIONARIO_USER,
   assertAllowedCalls,
   assertNoHorizontalOverflow,
@@ -380,6 +381,126 @@ for (const caso of Object.keys(DETALLES)) {
     await expect(modal).toBeHidden();
   });
 }
+
+for (const caso of Object.keys(RESPUESTAS)) {
+  test(`FE-102: la respuesta ${caso} muestra estado, contenido y documentos sin desbordarse`, async ({ page }, testInfo) => {
+    await mockApi(page, { user: ADMIN_USER, respuesta: caso });
+    await page.route("**/uploads/respuestas/oficio.pdf", (route) => route.fulfill({
+      status: 200, contentType: "application/pdf", body: Buffer.from("%PDF-1.4\n% prueba visual\n"),
+    }));
+    await page.goto("/consultar.html");
+    await page.getByRole("button", { name: "Ver respuesta" }).first().click();
+    const modal = page.getByRole("dialog", { name: /Respuesta institucional/ });
+    const contenido = modal.locator(".modal-content");
+    const ficha = modal.getByRole("complementary", { name: "Estado y datos de la respuesta" });
+    const estado = ficha.getByText(RESPUESTAS[caso].estado, { exact: true });
+    await expect(estado).toBeInViewport();
+    const captura = async (nombre) => testInfo.attach(`respuesta-${caso}-${nombre}`, {
+      body: await page.screenshot({ path: testInfo.outputPath(`${nombre}.png`) }), contentType: "image/png",
+    });
+    const sinDesborde = async () => {
+      for (const zona of [contenido, ficha]) {
+        expect(await zona.evaluate((nodo) => nodo.scrollWidth <= nodo.clientWidth)).toBe(true);
+      }
+      await assertWithinViewport(page, modal);
+      await assertNoHorizontalOverflow(page);
+    };
+    await sinDesborde();
+    await captura("inicio");
+
+    const dosColumnas = page.viewportSize().width >= 900;
+    const cajaFicha = await ficha.boundingBox();
+    const cajaContenido = await modal.getByRole("region", { name: "Contenido de la respuesta" }).boundingBox();
+    if (dosColumnas) expect(cajaFicha.x).toBeGreaterThan(cajaContenido.x + cajaContenido.width);
+    else expect(cajaFicha.y).toBeGreaterThanOrEqual(cajaContenido.y + cajaContenido.height);
+
+    if (caso === "entregada") {
+      await expect(modal.getByRole("button", { name: "Publicar respuesta en portal" })).toHaveCount(0);
+      await modal.getByRole("button", { name: "Retirar del portal" }).click();
+      await expect(modal.getByRole("button", { name: "Cancelar" })).toBeFocused();
+      await captura("confirmar-retiro");
+      await page.keyboard.press("Escape");
+      await expect(modal.getByRole("button", { name: "Retirar del portal" })).toBeFocused();
+    }
+    if (caso === "interna") {
+      await expect(modal.getByText("Portal ciudadano")).toHaveCount(0);
+      await modal.getByRole("button", { name: "Ver recepción digital" }).click();
+      await expect(modal.getByText("Primera apertura pendiente")).toBeVisible();
+    } else {
+      await modal.getByRole("button", { name: "Ver seguimiento de entrega" }).click();
+      await expect(modal.getByText(/^Seguimiento:/)).toBeVisible();
+    }
+    if (caso === "entregada") {
+      await modal.getByRole("heading", { name: "Envío y entrega de la respuesta" }).scrollIntoViewIfNeeded();
+      await captura("seguimiento");
+      await expect(modal.getByText("Destinatario", { exact: true })).toHaveCount(2);
+      await expect(modal.getByText("Destinatario", { exact: true }).last()).toBeHidden();
+      await modal.getByText("Ver datos del registro 33").click();
+      await expect(modal.getByText("Destinatario", { exact: true }).last()).toBeVisible();
+      await modal.getByText("Ciudadano accedió al portal · 5 veces").click();
+      await sinDesborde();
+    }
+    await contenido.evaluate((nodo) => nodo.scrollTo(0, nodo.scrollHeight));
+    await captura("final");
+    await sinDesborde();
+    if (dosColumnas) await expect(estado).toBeInViewport();
+  });
+}
+
+test("FE-102: la ficha cabe completa al confirmar el retiro y al mostrar el aviso", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "Solo aplica a dos columnas.");
+  await page.setViewportSize({ width: 1690, height: 813 });
+  await mockApi(page, { user: ADMIN_USER, respuesta: "entregada" });
+  await page.route("**/uploads/respuestas/oficio.pdf", (route) => route.fulfill({
+    status: 200, contentType: "application/pdf", body: Buffer.from("%PDF-1.4\n% prueba visual\n"),
+  }));
+  await page.route("**/respuesta/publicacion", (route) => route.fulfill({ json: { success: true } }));
+  await page.goto("/consultar.html");
+  await page.getByRole("button", { name: "Ver respuesta" }).first().click();
+  const modal = page.getByRole("dialog", { name: /Respuesta institucional/ });
+  const ficha = modal.getByRole("complementary", { name: "Estado y datos de la respuesta" });
+  const oculto = () => ficha.evaluate((nodo) => nodo.scrollHeight - nodo.clientHeight);
+  await expect(ficha).toBeVisible();
+  expect.soft(await oculto(), "ficha inicial").toBeLessThanOrEqual(0);
+  expect(await ficha.locator(".portal-publicacion-fecha").evaluate((nodo) => nodo.getClientRects().length)).toBe(1);
+  await modal.getByRole("button", { name: "Retirar del portal" }).click();
+  await page.screenshot({ path: testInfo.outputPath("ficha-confirmar.png") });
+  expect.soft(await oculto(), "ficha con confirmación").toBeLessThanOrEqual(0);
+  await modal.getByRole("button", { name: "Sí, retirar" }).click();
+  await expect(modal.getByText("Respuesta retirada del portal ciudadano.")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("ficha-aviso.png") });
+  expect.soft(await oculto(), "ficha con aviso").toBeLessThanOrEqual(0);
+});
+
+test("FE-102: los datos de la respuesta se leen completos en ventanas medianas", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "Recorre sus propios anchos.");
+  await mockApi(page, { user: ADMIN_USER, respuesta: "entregada" });
+  await page.route("**/uploads/respuestas/oficio.pdf", (route) => route.fulfill({
+    status: 200, contentType: "application/pdf", body: Buffer.from("%PDF-1.4\n% prueba visual\n"),
+  }));
+  await page.goto("/consultar.html");
+  await page.getByRole("button", { name: "Ver respuesta" }).first().click();
+  const modal = page.getByRole("dialog", { name: /Respuesta institucional/ });
+  const resumen = modal.getByRole("region", { name: "Resumen de la respuesta" });
+  await expect(resumen).toBeVisible();
+  for (const width of [600, 641, 700, 768, 860, 899, 900, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 700 });
+    // Ningún valor de estos datos sintéticos necesita más de una línea.
+    const partidos = await resumen.locator(".modal-field p").evaluateAll((valores) => valores
+      .filter((valor) => {
+        const rango = document.createRange();
+        rango.selectNodeContents(valor);
+        return rango.getBoundingClientRect().height > parseFloat(getComputedStyle(valor).lineHeight) * 1.8;
+      }).map((valor) => valor.textContent));
+    expect(partidos, `valores partidos a ${width} px`).toEqual([]);
+    await assertWithinViewport(page, modal);
+    await assertNoHorizontalOverflow(page);
+    if ([700, 860].includes(width)) {
+      await resumen.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: testInfo.outputPath(`mediana-${width}.png`) });
+    }
+  }
+});
 
 test("consulta genera y visualiza el comprobante", async ({ page }) => {
   const calls = await mockApi(page, { user: ADMIN_USER });

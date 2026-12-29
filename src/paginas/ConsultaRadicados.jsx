@@ -759,6 +759,10 @@ function VistaConsultaRadicados({ usuario }) {
   const [publicandoPortal, setPublicandoPortal] = useState(false);
   const [errorPublicacionPortal, setErrorPublicacionPortal] = useState("");
   const [mensajePublicacionPortal, setMensajePublicacionPortal] = useState("");
+  const [confirmandoRetiro, setConfirmandoRetiro] = useState(false);
+  const botonRetirarPortal = useRef(null);
+  const botonCancelarRetiro = useRef(null);
+  const devolverFocoRetiro = useRef(false);
   const [radicadoRotacionPin, setRadicadoRotacionPin] = useState(null);
   const [resultadoRotacionPin, setResultadoRotacionPin] = useState(null);
   const [errorRotacionPin, setErrorRotacionPin] = useState("");
@@ -845,8 +849,15 @@ function VistaConsultaRadicados({ usuario }) {
     if (botonDetalle.current?.isConnected) botonDetalle.current.focus();
   }
 
+  function limpiarAvisosPortal() {
+    setErrorPublicacionPortal("");
+    setMensajePublicacionPortal("");
+    setConfirmandoRetiro(false);
+  }
+
   function cerrarRespuesta() {
     if (respuestaEnProceso.current) return;
+    limpiarAvisosPortal();
     selectorArchivosRespuestaAbierto.current = false;
     selectorArchivosEntregaAbierto.current = false;
     botonSelectorArchivosEntrega.current = null;
@@ -1233,6 +1244,14 @@ function VistaConsultaRadicados({ usuario }) {
     if (respuestaConsultada) tituloRespuesta.current?.focus();
   }, [respuestaSeleccionada, respuestaConsultada?.cargando]);
 
+  useEffect(() => {
+    if (confirmandoRetiro) botonCancelarRetiro.current?.focus();
+    else if (devolverFocoRetiro.current && !publicandoPortal) {
+      devolverFocoRetiro.current = false;
+      botonRetirarPortal.current?.focus();
+    }
+  }, [confirmandoRetiro, publicandoPortal]);
+
   useEffect(
     () => () => {
       // Los enlaces blob son temporales; liberamos memoria al cerrar o cambiar la respuesta.
@@ -1375,6 +1394,8 @@ function VistaConsultaRadicados({ usuario }) {
 
   async function cambiarPublicacionPortal(accion) {
     if (publicandoPortal || !respuestaConsultada?.id) return;
+    // Si el modal se cierra o cambia de radicado, el resultado tardío no debe reabrirlo.
+    const solicitud = solicitudRespuesta.current;
     setPublicandoPortal(true);
     setErrorPublicacionPortal("");
     setMensajePublicacionPortal("");
@@ -1389,20 +1410,36 @@ function VistaConsultaRadicados({ usuario }) {
       );
       const resultado = await respuesta.json();
       if (resultado.success !== true) throw new Error(resultado.message || "No se pudo actualizar la publicación.");
+      setRevisionConsulta(valor => valor + 1);
+      if (solicitud !== solicitudRespuesta.current) return;
+      setConfirmandoRetiro(false);
       setMensajePublicacionPortal(accion === "publicar"
         ? "Respuesta publicada en el portal ciudadano."
         : "Respuesta retirada del portal ciudadano.");
-      await consultarRespuesta(respuestaConsultada.radicado, { guardada: true });
-      setRevisionConsulta(valor => valor + 1);
+      await consultarRespuesta(respuestaConsultada.radicado, { conservarVista: true });
     } catch (fallo) {
+      if (solicitud !== solicitudRespuesta.current) {
+        window.alert(`No se pudo actualizar la publicación de ${respuestaConsultada.radicado.numero_radicado}. ${fallo.message}`);
+        return;
+      }
+      devolverFocoRetiro.current = accion === "retirar";
+      setConfirmandoRetiro(false);
       setErrorPublicacionPortal(fallo.message);
     } finally {
       setPublicandoPortal(false);
     }
   }
 
-  async function consultarRespuesta(radicado, { guardada = false } = {}) {
+  function cancelarRetiroPortal() {
+    if (publicandoPortal) return;
+    devolverFocoRetiro.current = true;
+    setConfirmandoRetiro(false);
+  }
+
+  // `guardada` confirma un guardado real; `conservarVista` solo mantiene el modal abierto si falla la lectura.
+  async function consultarRespuesta(radicado, { guardada = false, conservarVista = guardada } = {}) {
     if (respuestaEnProceso.current) return;
+    if (!conservarVista) limpiarAvisosPortal();
     const solicitud = ++solicitudRespuesta.current;
     liberarUrlsRespuestaEnCarga();
     setVistaRegistroEntrega(false);
@@ -1410,6 +1447,7 @@ function VistaConsultaRadicados({ usuario }) {
     setRespuestaConsultada({
       radicado,
       guardada,
+      conservarVista,
       cargando: true,
       documentos: [],
     });
@@ -1454,6 +1492,7 @@ function VistaConsultaRadicados({ usuario }) {
         radicado,
         ...resultado.respuesta,
         guardada,
+        conservarVista,
         documentos,
         cargando: false,
       });
@@ -1464,10 +1503,11 @@ function VistaConsultaRadicados({ usuario }) {
     } catch (error) {
       if (solicitud !== solicitudRespuesta.current) return;
       if (retirarVistasSinAcceso(error)) return;
-      if (guardada) {
+      if (conservarVista) {
         setRespuestaConsultada({
           radicado,
           guardada,
+          conservarVista,
           cargando: false,
           documentos: [],
           error: `No se pudo cargar la respuesta o sus documentos. ${error.message}`,
@@ -2122,6 +2162,15 @@ function VistaConsultaRadicados({ usuario }) {
       </>
     );
   }
+
+  const respuestaExterna =
+    String(respuestaConsultada?.radicado.tipo_comunicacion).trim().toLowerCase() === "externa";
+  // Tras registrar o anular una entrega manda el estado del radicado; en globales, el resumen.
+  const estadoConsultado = ["Respondido", "Entregado"].includes(respuestaConsultada?.radicado.estado)
+    ? respuestaConsultada.radicado.estado
+    : respuestaConsultada && estadoRespuestaRadicado(respuestaConsultada.radicado);
+  const respuestaPublicada = respuestaConsultada?.publicacion_portal_estado === "publicada";
+  const acusePortal = respuestaConsultada?.portal_acuse_confirmado_en;
 
   return (
     <div
@@ -3510,7 +3559,7 @@ function VistaConsultaRadicados({ usuario }) {
 
       <dialog
         ref={dialogoRespuesta}
-        className="respuesta-dialog"
+        className={`respuesta-dialog${respuestaConsultada && !vistaRegistroEntrega ? " respuesta-dialog--consulta" : ""}`}
         aria-labelledby="respuesta-dialogo-titulo"
         onClose={() => {
           if (!dialogoRespuesta.current?.open) cerrarRespuesta();
@@ -3534,6 +3583,11 @@ function VistaConsultaRadicados({ usuario }) {
                 botonSelectorArchivosEntrega.current.focus({ preventScroll: true });
               }
             }, 0);
+            return;
+          }
+          if (confirmandoRetiro) {
+            evento.preventDefault();
+            cancelarRetiroPortal();
             return;
           }
           evento.preventDefault();
@@ -3567,7 +3621,7 @@ function VistaConsultaRadicados({ usuario }) {
             </div>
             <div className="modal-content">
               {respuestaConsultada.guardada && !vistaRegistroEntrega && (
-                <p role="status">
+                <p role="status" className="respuesta-aviso-guardado">
                   Respuesta guardada correctamente.
                   {respuestaConsultada.radicado.numero_radicado_respuesta && (
                     <>
@@ -3576,36 +3630,24 @@ function VistaConsultaRadicados({ usuario }) {
                       <strong>{respuestaConsultada.radicado.numero_radicado_respuesta}</strong>.
                     </>
                   )}
-                  {String(respuestaConsultada.radicado.tipo_comunicacion)
-                    .trim()
-                    .toLowerCase() === "externa" &&
+                  {respuestaExterna &&
                     (respuestaConsultada.radicado.estado === "Entregado"
                       ? " La entrega final está registrada. Consulta el canal y la evidencia en la trazabilidad."
                       : " Esto no acredita su envío ni su entrega al destinatario.")}
                 </p>
               )}
-              {!respuestaConsultada.guardada &&
-                !respuestaConsultada.cargando &&
-                !respuestaConsultada.error &&
-                String(respuestaConsultada.radicado.tipo_comunicacion)
-                  .trim()
-                  .toLowerCase() === "externa" && (
-                  <p role="status">
-                    {respuestaConsultada.radicado.estado === "Entregado"
-                      ? "Entrega final registrada; consulta el canal y la evidencia en la trazabilidad."
-                      : "Respuesta registrada; pendiente de entrega por Ventanilla."}
-                  </p>
-                )}
               {respuestaConsultada.cargando ? (
                 <p role="status">Cargando respuesta y documentos…</p>
               ) : respuestaConsultada.error ? (
                 <div>
+                  {mensajePublicacionPortal && <p role="status">{mensajePublicacionPortal}</p>}
                   <p role="alert">{respuestaConsultada.error}</p>
                   <button
                     type="button"
                     onClick={() =>
                       consultarRespuesta(respuestaConsultada.radicado, {
                         guardada: respuestaConsultada.guardada,
+                        conservarVista: respuestaConsultada.conservarVista,
                       })
                     }
                   >
@@ -3613,15 +3655,142 @@ function VistaConsultaRadicados({ usuario }) {
                   </button>
                 </div>
               ) : (
-                <>
-                  <div
-                    className="respuesta-contenido-consultado"
+                <div className="respuesta-contenido-consultado">
+                  <section
+                    className="detalle-seccion respuesta-grupo respuesta-consulta-contenido"
+                    aria-labelledby="respuesta-contenido-titulo"
                     hidden={vistaRegistroEntrega}
                   >
+                    <h3 id="respuesta-contenido-titulo">
+                      Contenido de la respuesta
+                    </h3>
+                    <p className="detalle-asunto">
+                      {respuestaConsultada.contenido}
+                    </p>
+                  </section>
+                  <aside
+                    className="respuesta-ficha"
+                    aria-label="Estado y datos de la respuesta"
+                    hidden={vistaRegistroEntrega}
+                  >
+                    <section className="respuesta-ficha-estado" aria-label="Estado del trámite">
+                      <p>
+                        <span
+                          className={`detalle-badge detalle-badge--estado-${claseEstadoDetalle(estadoConsultado)}`}
+                        >
+                          {estadoConsultado}
+                        </span>
+                      </p>
+                      {respuestaExterna && (
+                        <p role="status">
+                          {respuestaConsultada.radicado.estado === "Entregado"
+                            ? "Entrega final registrada; consulta el canal y la evidencia en la trazabilidad."
+                            : "Respuesta registrada; pendiente de entrega por Ventanilla."}
+                        </p>
+                      )}
+                    </section>
+                    {respuestaExterna &&
+                      ["administrador", "ventanilla"].includes(usuario.rol) && (
+                        <section
+                          className="portal-publicacion"
+                          aria-label="Publicación en portal ciudadano"
+                        >
+                          <div className="portal-publicacion-cabecera">
+                            <h3>Portal ciudadano</h3>
+                            <span
+                              className={`detalle-badge${respuestaPublicada ? " detalle-badge--publicada" : ""}`}
+                            >
+                              {respuestaPublicada ? "Publicada" : "Sin publicar"}
+                            </span>
+                          </div>
+                          <p role="status">
+                            {respuestaPublicada
+                              ? <>Publicada por {respuestaConsultada.publicacion_portal_actor_nombre || "usuario autorizado"} · <span className="portal-publicacion-fecha">{formatearFechaHoraUtcBogota(respuestaConsultada.publicacion_portal_fecha_utc)}</span></>
+                              : "La respuesta todavía no está publicada. Publicarla no acredita su entrega final."}
+                          </p>
+                          {acusePortal && (
+                            <p role="status" className="portal-publicacion-acuse">
+                              El ciudadano confirmó la recepción: {formatearFechaHoraUtcBogota(acusePortal)}. La publicación y la entrega ya no se pueden retirar ni alterar.
+                            </p>
+                          )}
+                          {mensajePublicacionPortal && (
+                            <p role="status" className="entregas-mensaje entregas-mensaje--exito">
+                              {mensajePublicacionPortal}
+                            </p>
+                          )}
+                          {errorPublicacionPortal && (
+                            <p role="alert" className="entregas-mensaje entregas-mensaje--error">
+                              {errorPublicacionPortal}
+                            </p>
+                          )}
+                          {!respuestaPublicada && (
+                            <button
+                              type="button"
+                              className="entregas-boton entregas-boton--primario"
+                              disabled={publicandoPortal}
+                              onClick={() => cambiarPublicacionPortal("publicar")}
+                            >
+                              {publicandoPortal ? "Publicando…" : "Publicar respuesta en portal"}
+                            </button>
+                          )}
+                          {respuestaPublicada && !acusePortal && !confirmandoRetiro && (
+                            <button
+                              ref={botonRetirarPortal}
+                              type="button"
+                              className="entregas-boton"
+                              disabled={publicandoPortal}
+                              onClick={() => setConfirmandoRetiro(true)}
+                            >
+                              Retirar del portal
+                            </button>
+                          )}
+                          {respuestaPublicada && !acusePortal && confirmandoRetiro && (
+                            <div
+                              className="portal-publicacion-confirmacion"
+                              role="group"
+                              aria-labelledby="retiro-portal-titulo"
+                              aria-describedby="retiro-portal-ayuda"
+                            >
+                              <strong id="retiro-portal-titulo">
+                                ¿Retirar la respuesta del portal?
+                              </strong>
+                              <p id="retiro-portal-ayuda">
+                                El ciudadano dejará de verla. Podrás publicarla de nuevo.
+                              </p>
+                              <div className="entregas-acciones">
+                                <button
+                                  type="button"
+                                  className="entregas-boton entregas-boton--peligro"
+                                  disabled={publicandoPortal}
+                                  onClick={() => cambiarPublicacionPortal("retirar")}
+                                >
+                                  {publicandoPortal ? "Retirando…" : "Sí, retirar"}
+                                </button>
+                                <button
+                                  ref={botonCancelarRetiro}
+                                  type="button"
+                                  className="entregas-boton"
+                                  disabled={publicandoPortal}
+                                  onClick={cancelarRetiroPortal}
+                                >
+                                  Cancelar
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </section>
+                      )}
                     <section
                       className="detalle-resumen"
                       aria-label="Resumen de la respuesta"
                     >
+                      {respuestaConsultada.numero_radicado_respuesta && (
+                        <CampoDetalle etiqueta="Radicado de respuesta">
+                          <span className="respuesta-numero-valor">
+                            {respuestaConsultada.numero_radicado_respuesta}
+                          </span>
+                        </CampoDetalle>
+                      )}
                       <CampoDetalle
                         etiqueta="Respondida por"
                         valor={respuestaConsultada.funcionario_nombre}
@@ -3639,13 +3808,6 @@ function VistaConsultaRadicados({ usuario }) {
                           respuestaConsultada.fecha_envio,
                         )}
                       />
-                      {respuestaConsultada.numero_radicado_respuesta && (
-                        <CampoDetalle etiqueta="Radicado de respuesta">
-                          <span className="respuesta-numero-valor">
-                            {respuestaConsultada.numero_radicado_respuesta}
-                          </span>
-                        </CampoDetalle>
-                      )}
                       <CampoDetalle etiqueta="Plantilla">
                         <span className="detalle-badge detalle-badge--plantilla">
                           {NOMBRES_PLANTILLA[respuestaConsultada.plantilla] ||
@@ -3654,141 +3816,101 @@ function VistaConsultaRadicados({ usuario }) {
                         </span>
                       </CampoDetalle>
                     </section>
-                    {String(respuestaConsultada.radicado.tipo_comunicacion).trim().toLowerCase() === "externa" &&
-                      ["administrador", "ventanilla"].includes(usuario.rol) && (
-                        <section className="detalle-seccion portal-publicacion" aria-label="Publicación en portal ciudadano">
-                          <h3>Portal ciudadano</h3>
-                          <p role="status">
-                            {respuestaConsultada.publicacion_portal_estado === "publicada"
-                              ? <>Publicada por {respuestaConsultada.publicacion_portal_actor_nombre || "usuario autorizado"} · {formatearFechaHoraUtcBogota(respuestaConsultada.publicacion_portal_fecha_utc)}.</>
-                              : "La respuesta todavía no está publicada. Publicarla no acredita su entrega final."}
-                          </p>
-                          {respuestaConsultada.portal_acuse_confirmado_en && <p role="status">
-                            El ciudadano confirmó la recepción el {formatearFechaHoraUtcBogota(respuestaConsultada.portal_acuse_confirmado_en)}. La publicación y la entrega ya no se pueden retirar ni alterar.
-                          </p>}
-                          {mensajePublicacionPortal && <p role="status">{mensajePublicacionPortal}</p>}
-                          {errorPublicacionPortal && <p role="alert">{errorPublicacionPortal}</p>}
-                          <button type="button" className="entregas-boton entregas-boton--primario"
-                            disabled={publicandoPortal || respuestaConsultada.publicacion_portal_estado === "publicada"}
-                            onClick={() => cambiarPublicacionPortal("publicar")}>
-                            {publicandoPortal && respuestaConsultada.publicacion_portal_estado !== "publicada" ? "Publicando…" : "Publicar respuesta en portal"}
-                          </button>
-                          {respuestaConsultada.publicacion_portal_estado === "publicada" && (
-                            <button type="button" className="entregas-boton entregas-boton--secundario"
-                              disabled={publicandoPortal || Boolean(respuestaConsultada.portal_acuse_confirmado_en)}
-                              onClick={() => cambiarPublicacionPortal("retirar")}>
-                              {publicandoPortal ? "Actualizando…" : "Retirar del portal"}
-                            </button>
-                          )}
-                        </section>
-                      )}
-                    <section
-                      className="detalle-seccion respuesta-grupo"
-                      aria-labelledby="respuesta-contenido-titulo"
-                    >
-                      <h3 id="respuesta-contenido-titulo">
-                        Contenido de la respuesta
-                      </h3>
-                      <p className="detalle-asunto">
-                        {respuestaConsultada.contenido}
+                  </aside>
+                  <section
+                    className="detalle-seccion respuesta-grupo respuesta-consulta-documentos"
+                    aria-labelledby="respuesta-documentos-titulo"
+                    hidden={vistaRegistroEntrega}
+                  >
+                    <h3 id="respuesta-documentos-titulo">
+                      Documentos adjuntos
+                    </h3>
+                    {respuestaConsultada.numero_radicado_respuesta && (
+                      <p className="respuesta-consulta-nota">
+                        Estos documentos corresponden al radicado de respuesta{" "}
+                        <strong>{respuestaConsultada.numero_radicado_respuesta}</strong>.
                       </p>
-                    </section>
-                    <section
-                      className="detalle-seccion respuesta-grupo"
-                      aria-labelledby="respuesta-documentos-titulo"
-                    >
-                      <h3 id="respuesta-documentos-titulo">
-                        Documentos adjuntos
-                      </h3>
-                      {respuestaConsultada.numero_radicado_respuesta && (
-                        <p role="status">
-                          Estos documentos corresponden al radicado de respuesta{" "}
-                          <strong>{respuestaConsultada.numero_radicado_respuesta}</strong>.
-                        </p>
-                      )}
-                      {respuestaConsultada.documentos.length ? (
-                        <ul className="detalle-archivos">
-                          {respuestaConsultada.documentos.map((documento) => (
-                            <li key={documento.id}>
-                              <span
-                                className="detalle-archivo-icono"
-                                aria-hidden="true"
-                              >
-                                PDF
-                              </span>
-                              <a
-                                href={documento.url}
-                                target="_blank"
-                                rel="noreferrer"
-                              >
-                                {documento.nombre_archivo}
-                              </a>
-                              <span className="detalle-archivo-tamano">
-                                {(
-                                  Number(documento.tamano_bytes) /
-                                  (1024 * 1024)
-                                ).toFixed(1)}{" "}
-                                MB
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <p>La respuesta no tiene PDF adjuntos.</p>
-                      )}
-                    </section>
-                  </div>
-                  {String(respuestaConsultada.radicado.tipo_comunicacion)
-                    .trim()
-                    .toLowerCase() === "externa" && (
-                      <SeguimientoEntrega
-                        key={`${respuestaConsultada.radicado.numero_radicado}:${respuestaConsultada.id || "respuesta"}:${usuario.id}`}
-                        radicado={respuestaConsultada.radicado}
-                        usuario={usuario}
-                        alSelectorArchivos={(abierto, boton) => {
-                          selectorArchivosEntregaAbierto.current = abierto;
-                          if (boton) botonSelectorArchivosEntrega.current = boton;
-                        }}
-                        alVistaRegistro={setVistaRegistroEntrega}
-                        alEntregaConfirmada={(estado) => {
-                          if (!estado) return;
-                          setRadicados((actual) =>
-                            actual.map((fila) =>
-                              fila.numero_radicado ===
-                              respuestaConsultada.radicado.numero_radicado
-                                ? {
-                                    ...fila,
-                                    estado,
-                                    ...(fila.global_agrupado && fila.resumen_global
-                                      ? {
-                                          resumen_global: {
-                                            ...fila.resumen_global,
-                                            estado_global: estado,
-                                          },
-                                        }
-                                      : {}),
-                                  }
-                                : fila,
-                            ),
-                          );
-                          setRespuestaConsultada((actual) =>
-                            actual
-                              ? {
-                                  ...actual,
-                                  radicado: { ...actual.radicado, estado },
-                                }
-                              : actual,
-                          );
-                          setRevisionConsulta((valor) => valor + 1);
-                        }}
-                        contenedorAcciones={pieEntrega.current}
-                        alProceso={(valor) => {
-                          respuestaEnProceso.current = valor;
-                          setGuardandoEntrega(valor);
-                        }}
-                        alPerderAcceso={retirarVistasSinAcceso}
-                      />
                     )}
+                    {respuestaConsultada.documentos.length ? (
+                      <ul className="detalle-archivos">
+                        {respuestaConsultada.documentos.map((documento) => (
+                          <li key={documento.id}>
+                            <span
+                              className="detalle-archivo-icono"
+                              aria-hidden="true"
+                            >
+                              PDF
+                            </span>
+                            <a
+                              href={documento.url}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {documento.nombre_archivo}
+                            </a>
+                            <span className="detalle-archivo-tamano">
+                              {(
+                                Number(documento.tamano_bytes) /
+                                (1024 * 1024)
+                              ).toFixed(1)}{" "}
+                              MB
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p>La respuesta no tiene PDF adjuntos.</p>
+                    )}
+                  </section>
+                  {respuestaExterna && (
+                    <SeguimientoEntrega
+                      key={`${respuestaConsultada.radicado.numero_radicado}:${respuestaConsultada.id || "respuesta"}:${usuario.id}`}
+                      radicado={respuestaConsultada.radicado}
+                      usuario={usuario}
+                      alSelectorArchivos={(abierto, boton) => {
+                        selectorArchivosEntregaAbierto.current = abierto;
+                        if (boton) botonSelectorArchivosEntrega.current = boton;
+                      }}
+                      alVistaRegistro={setVistaRegistroEntrega}
+                      alEntregaConfirmada={(estado) => {
+                        if (!estado) return;
+                        setRadicados((actual) =>
+                          actual.map((fila) =>
+                            fila.numero_radicado ===
+                            respuestaConsultada.radicado.numero_radicado
+                              ? {
+                                  ...fila,
+                                  estado,
+                                  ...(fila.global_agrupado && fila.resumen_global
+                                    ? {
+                                        resumen_global: {
+                                          ...fila.resumen_global,
+                                          estado_global: estado,
+                                        },
+                                      }
+                                    : {}),
+                                }
+                              : fila,
+                          ),
+                        );
+                        setRespuestaConsultada((actual) =>
+                          actual
+                            ? {
+                                ...actual,
+                                radicado: { ...actual.radicado, estado },
+                              }
+                            : actual,
+                        );
+                        setRevisionConsulta((valor) => valor + 1);
+                      }}
+                      contenedorAcciones={pieEntrega.current}
+                      alProceso={(valor) => {
+                        respuestaEnProceso.current = valor;
+                        setGuardandoEntrega(valor);
+                      }}
+                      alPerderAcceso={retirarVistasSinAcceso}
+                    />
+                  )}
                   {String(respuestaConsultada.radicado.tipo_comunicacion)
                     .trim()
                     .toLowerCase() === "interna" &&
@@ -3819,7 +3941,7 @@ function VistaConsultaRadicados({ usuario }) {
                         }}
                       />
                     )}
-                </>
+                </div>
               )}
             </div>
             <div className="modal-footer">

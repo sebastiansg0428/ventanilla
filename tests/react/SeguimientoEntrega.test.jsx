@@ -1,7 +1,7 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { prepararEstilosDom } from "./helpers/estilos-dom.js";
-import { SeguimientoEntrega } from "../../src/componentes/SeguimientoEntrega";
+import { SeguimientoEntrega, agruparAccesosPortal } from "../../src/componentes/SeguimientoEntrega";
 import { formatearFechaHoraUtcBogota } from "../../src/servicios/fechas";
 import { solicitarApi } from "../../src/servicios/api";
 vi.mock("../../src/servicios/api", () => ({ solicitarApi: vi.fn() }));
@@ -70,6 +70,43 @@ describe("seguimiento manual de entrega", () => {
     ]) expect(screen.getByText(hito)).toBeTruthy();
     expect(screen.getByText("Ana Pérez · ventanilla")).toBeTruthy();
     expect(screen.getAllByText("Portal web").length).toBeGreaterThan(0);
+  });
+  it("FE-102: agrupa solo accesos seguidos y conserva la fecha de cada uno", async () => {
+    const evento = (tipo, minuto) => ({ tipo, titulo: tipo === "acceso" ? "Ciudadano accedió al portal" : `Evento ${tipo}`,
+      ocurrido_en_utc: `2026-01-05 14:${minuto}:00.000000` });
+    const eventos = [evento("acuse", 50), evento("acceso", 45), evento("acceso", 44), evento("acceso", 43),
+      evento("descarga", 40), evento("descarga", 39), evento("acceso", 30)];
+    expect(agruparAccesosPortal(eventos).map(grupo => grupo.length)).toEqual([1, 3, 1, 1, 1]);
+    expect(agruparAccesosPortal(eventos).flat()).toEqual(eventos);
+    expect(agruparAccesosPortal([])).toEqual([]);
+
+    solicitarApi.mockResolvedValue(historial([], { eventos_portal: eventos }));
+    render(<SeguimientoEntrega {...props()} />); await abrir();
+    const portal = screen.getByRole("region", { name: "Trazabilidad del portal web" });
+    const grupo = within(portal).getByText("Ciudadano accedió al portal · 3 veces").closest("details");
+    expect(grupo.open).toBe(false);
+    expect([...grupo.querySelectorAll("li")].map(fila => fila.textContent)).toEqual(
+      eventos.slice(1, 4).map(e => formatearFechaHoraUtcBogota(e.ocurrido_en_utc)));
+    expect(within(portal).getByRole("heading", { name: "Ciudadano accedió al portal" })).toBeTruthy();
+    expect(within(portal).getAllByRole("heading", { name: "Evento descarga" })).toHaveLength(2);
+  });
+  it("FE-102: resume el registro anulado y despliega sus datos y evidencias", async () => {
+    const anulado = { ...registro, id: 2, anulado_en_utc: "2026-01-06 15:00:00.000000", anulador_nombre: "Actor ficticio",
+      motivo_anulacion: "Corrección ficticia documentada." };
+    solicitarApi.mockResolvedValue(historial([registro, anulado]));
+    render(<SeguimientoEntrega {...props("administrador")} />); await abrir();
+    const vigente = screen.getByRole("article", { name: "Registro de entrega 1" });
+    expect(vigente.querySelector("details")).toBeNull();
+    const tarjeta = screen.getByRole("article", { name: "Registro de entrega 2" });
+    const datos = within(tarjeta).getByText("Ver datos del registro 2").closest("details");
+    expect(datos.open).toBe(false);
+    expect(datos.contains(within(tarjeta).getByText(/Anulado por Actor ficticio: Corrección ficticia documentada/))).toBe(false);
+    expect(within(tarjeta).queryByRole("button", { name: /Anular registro/ })).toBeNull();
+    datos.open = true;
+    expect(within(datos).getByText("Destinatario")).toBeTruthy();
+    solicitarApi.mockResolvedValue({ blob: async () => new Blob(["fixture"], { type: "application/pdf" }) });
+    await act(async () => fireEvent.click(within(datos).getByRole("button", { name: "Abrir evidencia: evidencia.pdf" })));
+    expect(solicitarApi.mock.calls.at(-1)[0]).toContain("/2/evidencias/1");
   });
   it("sin 029 conserva lectura y evidencia pero explica y bloquea nuevos registros", async () => {
     solicitarApi.mockResolvedValue(historial([registro], { fecha_real_disponible: false }));

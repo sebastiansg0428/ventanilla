@@ -1,0 +1,504 @@
+/* Consulta de la respuesta institucional (spec 102).
+ * El verde indica entregado, publicada o acuse; el ámbar, un registro anulado;
+ * el rojo, errores y acciones que retiran o anulan. */
+.respuesta-dialog.respuesta-dialog--consulta {
+  --consulta-tinta: #172b46;
+  --consulta-texto: #334155;
+  --consulta-apoyo: #526077;
+  --consulta-linea: #dbe2ea;
+  --consulta-fondo: #f6f8fb;
+  --consulta-accion: #1d4ed8;
+
+  width: min(94vw, 72rem);
+  max-width: none;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .modal-header,
+.respuesta-dialog.respuesta-dialog--consulta .modal-footer {
+  padding: 0.75rem 1.25rem;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .modal-close {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .modal-header :is(h2, button):focus-visible {
+  outline-color: #fbbf24;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .modal-content {
+  padding: 1.25rem;
+  background: #fff;
+  color: var(--consulta-texto);
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .modal-content p {
+  margin: 0;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .respuesta-numero,
+.respuesta-dialog.respuesta-dialog--consulta .respuesta-numero-valor,
+.respuesta-dialog.respuesta-dialog--consulta .entregas-linea,
+.respuesta-dialog.respuesta-dialog--consulta .traslados-datos dd {
+  font-variant-numeric: tabular-nums;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .respuesta-aviso-guardado {
+  padding: 0.75rem 0.9rem;
+  border: 1px solid #86efac;
+  border-radius: 0.5rem;
+  background: #f0fdf4;
+  color: #166534;
+}
+
+/* Distribución: el orden del documento es el de lectura en móvil. */
+.respuesta-dialog.respuesta-dialog--consulta .respuesta-contenido-consultado {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .modal-content h3 {
+  margin: 0;
+  color: var(--consulta-tinta);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .respuesta-grupo {
+  align-content: start;
+  padding: 1.1rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--consulta-linea);
+  border-radius: 0;
+  background: transparent;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .respuesta-consulta-contenido {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .detalle-asunto {
+  max-width: 75ch;
+  color: var(--consulta-tinta);
+  font-size: 1.05rem;
+  line-height: 1.6;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .respuesta-consulta-nota {
+  color: var(--consulta-apoyo);
+  font-size: 0.8rem;
+}
+
+/* Ficha: estado de la entrega, portal y datos de la respuesta */
+.respuesta-dialog.respuesta-dialog--consulta .respuesta-ficha {
+  min-width: 0;
+  border: 1px solid var(--consulta-linea);
+  border-radius: 0.75rem;
+  background: var(--consulta-fondo);
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .respuesta-ficha > section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .respuesta-ficha > section + section {
+  border-top: 1px solid var(--consulta-linea);
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .respuesta-ficha > .respuesta-ficha-estado {
+  border-radius: 0.7rem 0.7rem 0 0;
+  background: #fff;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .respuesta-ficha > .respuesta-ficha-estado:has(.detalle-badge--estado-entregado) {
+  background: #f0fdf4;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .respuesta-ficha-estado .detalle-badge {
+  padding: 0.25rem 0.85rem;
+  font-size: 1.05rem;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .detalle-badge--estado-respondido {
+  border-color: #bfdbfe;
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .detalle-badge--estado-entregado,
+.respuesta-dialog.respuesta-dialog--consulta .detalle-badge--publicada {
+  border-color: #bbf7d0;
+  background: #dcfce7;
+  color: #166534;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .detalle-badge--plantilla {
+  border-color: #cbd5e1;
+  background: #fff;
+  color: var(--consulta-texto);
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .portal-publicacion-cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.75rem;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .portal-publicacion > .entregas-boton {
+  justify-self: start;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .portal-publicacion-fecha {
+  white-space: nowrap;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .portal-publicacion-acuse {
+  color: #166534;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .portal-publicacion-confirmacion {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #fecaca;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: var(--consulta-tinta);
+}
+
+/* En ventanas medianas la ficha ocupa todo el ancho y los datos caben en dos columnas. */
+.respuesta-dialog.respuesta-dialog--consulta .respuesta-ficha > .detalle-resumen {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 0.4rem 1.5rem;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .respuesta-ficha .modal-field {
+  display: grid;
+  grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr);
+  gap: 0.15rem 0.75rem;
+  align-items: baseline;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .respuesta-ficha .modal-field strong {
+  margin: 0;
+  color: var(--consulta-apoyo);
+  font-size: 0.8rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.35;
+  text-transform: none;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .respuesta-ficha .modal-field p {
+  color: var(--consulta-tinta);
+  line-height: 1.4;
+}
+
+/* Botones: el apagado se ve neutro, no como una acción principal desteñida */
+.respuesta-dialog.respuesta-dialog--consulta .modal-content .entregas-boton {
+  border-color: #8492a6;
+  background: #fff;
+  color: var(--consulta-accion);
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .modal-content .entregas-boton:hover:not(:disabled) {
+  background: #eff6ff;
+  box-shadow: none;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .modal-content .entregas-boton--primario {
+  border-color: var(--consulta-accion);
+  background: var(--consulta-accion);
+  color: #fff;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .modal-content .entregas-boton--primario:hover:not(:disabled) {
+  background: #1e40af;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .modal-content .entregas-boton--peligro {
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .modal-content .entregas-boton--peligro:hover:not(:disabled) {
+  background: #fef2f2;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .modal-content .entregas-boton:disabled {
+  border-color: #cbd5e1;
+  background: #f1f5f9;
+  color: #526077;
+  opacity: 1;
+}
+
+/* Documentos y evidencias */
+.respuesta-dialog.respuesta-dialog--consulta .detalle-archivos li {
+  padding: 0.5rem 0.75rem;
+  border-color: var(--consulta-linea);
+  border-radius: 0.5rem;
+  background: #fff;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .detalle-archivos a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  overflow-wrap: anywhere;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .detalle-archivo-icono {
+  background: #e2e8f0;
+  color: var(--consulta-texto);
+}
+
+/* Seguimiento: registros de entrega */
+.respuesta-dialog.respuesta-dialog--consulta .entregas-panel > div:not([hidden]) {
+  display: grid;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .entregas-contenido > div:not([hidden]) {
+  display: grid;
+  gap: 1.5rem;
+  min-width: 0;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .entregas-panel > .entregas-boton {
+  justify-self: start;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .entregas-eyebrow {
+  display: none;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .entregas-historial {
+  gap: 0.75rem;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .entregas-panel :is(h4, h5) {
+  margin: 0;
+  color: var(--consulta-tinta);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .entregas-tarjeta {
+  border-color: var(--consulta-linea);
+  border-radius: 0.5rem;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .entregas-tarjeta--anulada {
+  border-style: solid;
+  border-left: 4px solid #d97706;
+  background: #fff;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .entregas-anulacion {
+  padding: 0;
+  background: transparent;
+  color: #92400e;
+  font-size: 0.85rem;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .traslados-datos {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.75rem 1.25rem;
+  margin: 0;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .traslados-datos dt {
+  color: var(--consulta-apoyo);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .traslados-datos dd {
+  margin-top: 0.1rem;
+  color: var(--consulta-tinta);
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .entregas-tarjeta .detalle-archivos li {
+  flex-wrap: wrap;
+  gap: 0.15rem 0.75rem;
+  background: var(--consulta-fondo);
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .entregas-tarjeta .detalle-archivos li > span {
+  flex: 0 0 10rem;
+  color: var(--consulta-apoyo);
+  font-size: 0.8rem;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .entregas-tarjeta .detalle-archivos :is(button, a) {
+  flex: 1 1 14rem;
+  min-width: 0;
+  padding: 0.35rem 0;
+  border: 0;
+  background: transparent;
+  color: var(--consulta-accion);
+  font-size: 0.85rem;
+  text-align: left;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .entregas-tarjeta .detalle-archivos button:hover:not(:disabled) {
+  background: transparent;
+  text-decoration: underline;
+}
+
+/* Desplegables: datos del registro anulado y accesos agrupados */
+.respuesta-dialog.respuesta-dialog--consulta .entregas-desplegable summary {
+  min-height: 2.75rem;
+  padding: 0.65rem 0;
+  color: var(--consulta-accion);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .entregas-desplegable summary:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .entregas-desplegable > div {
+  display: grid;
+  gap: 0.85rem;
+  padding-top: 0.35rem;
+}
+
+/* Portal web: una línea por evento */
+.respuesta-dialog.respuesta-dialog--consulta .entregas-linea {
+  margin: 0 0 0 0.35rem;
+  padding: 0 0 0 1.15rem;
+  border-left: 2px solid #cbd5e1;
+  list-style: none;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .entregas-linea-evento {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 1rem;
+  padding: 0.5rem 0;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .entregas-linea-evento + .entregas-linea-evento {
+  border-top: 1px solid #e8edf3;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .entregas-linea-evento::before {
+  content: "";
+  position: absolute;
+  top: 0.8rem;
+  left: calc(-1.15rem - 0.35rem - 1px);
+  width: 0.7rem;
+  height: 0.7rem;
+  box-sizing: border-box;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #64748b;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .entregas-linea-evento--publicacion::before,
+.respuesta-dialog.respuesta-dialog--consulta .entregas-linea-evento--descarga::before {
+  background: #2563eb;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .entregas-linea-evento--acuse::before {
+  background: #16a34a;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .entregas-linea-evento h5 {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .entregas-linea-fecha {
+  color: var(--consulta-apoyo);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta summary .entregas-linea-fecha {
+  margin-inline-start: 0.5rem;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .entregas-linea-evento > p {
+  flex-basis: 100%;
+  color: var(--consulta-apoyo);
+  font-size: 0.8rem;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .entregas-linea-evento > details {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .entregas-linea-evento:has(> details)::before {
+  top: 1.05rem;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .entregas-linea-evento:has(> details) {
+  padding: 0;
+}
+
+.respuesta-dialog.respuesta-dialog--consulta .entregas-linea-evento details ul {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0 0 0.6rem 1rem;
+  color: var(--consulta-texto);
+  font-size: 0.8rem;
+  list-style: none;
+}
+
+@media (max-width: 480px) {
+  .respuesta-dialog.respuesta-dialog--consulta .modal-header,
+  .respuesta-dialog.respuesta-dialog--consulta .modal-content,
+  .respuesta-dialog.respuesta-dialog--consulta .modal-footer {
+    padding-inline: 1rem;
+  }
+
+  .respuesta-dialog.respuesta-dialog--consulta .respuesta-ficha .modal-field {
+    grid-template-columns: minmax(0, 7rem) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+@media (min-width: 900px) {
+  .respuesta-dialog.respuesta-dialog--consulta .respuesta-contenido-consultado {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
+    grid-template-rows: auto auto 1fr;
+    gap: 1.25rem 1.75rem;
+  }
+
+  .respuesta-dialog.respuesta-dialog--consulta .respuesta-contenido-consultado > * {
+    grid-column: 1;
+  }
+
+  /* Altura del modal menos encabezado, pie y márgenes: la ficha cabe o se desplaza sola. */
+  .respuesta-dialog.respuesta-dialog--consulta .respuesta-contenido-consultado > .respuesta-ficha {
+    position: sticky;
+    top: 0;
+    grid-column: 2;
+    grid-row: 1 / -1;
+    align-self: start;
+    max-height: calc(min(90vh, 100dvh - 2rem) - 11.3rem);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
