@@ -135,6 +135,11 @@ test("el menú conserva una sola fila en ventanas medianas", async ({ page }, te
       }),
     );
     expect(Math.max(...centros) - Math.min(...centros)).toBeLessThanOrEqual(1);
+    // Un nombre en dos líneas no debe dejar un hueco que corra al vecino.
+    const anchos = await page.locator(".app-nav-links > a").evaluateAll((enlaces) =>
+      enlaces.map((enlace) => enlace.getBoundingClientRect().width),
+    );
+    expect(Math.max(...anchos) - Math.min(...anchos)).toBeLessThanOrEqual(1);
     await assertNoHorizontalOverflow(page);
   }
 });

@@ -86,6 +86,14 @@
     overflow-wrap: normal;
   }
 
+  /* Mismo ancho y texto centrado: un nombre en dos líneas no deja un hueco al lado. */
+  .app-nav-links > a {
+    flex: 1 1 0;
+    max-width: 10rem;
+    justify-content: center;
+    text-align: center;
+  }
+
   .app-nav-links > button {
     flex-shrink: 0;
   }

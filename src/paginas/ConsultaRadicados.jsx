@@ -16,6 +16,7 @@ import {
   CeldaAdaptable,
 } from "../componentes/Compartidos";
 import { solicitarApi } from "../servicios/api";
+import { ETIQUETAS_EVENTO } from "../servicios/eventos-radicado";
 import { crearPdfComprobante } from "../servicios/comprobante";
 import { BandejaTraslados, SolicitudTraslado } from "../componentes/Traslados";
 import { ResumenTraslados } from "../componentes/ResumenTraslados";
@@ -141,29 +142,6 @@ const estadoRespuestaRadicado = (radicado) =>
   radicado.global_agrupado
     ? radicado.resumen_global?.estado_global || radicado.estado
     : radicado.estado;
-const ETIQUETAS_EVENTO = {
-  radicado_creado: "Radicado recibido",
-  radicado_asignado: "Asignado a dependencia",
-  documentos_radicado_adjuntados: "Documentos originales adjuntados",
-  documento_original_abierto: "Documento original abierto",
-  estado_cambiado: "Cambio de estado",
-  respuesta_enviada: "Respuesta institucional registrada",
-  respuesta_publicada_portal: "Respuesta publicada en portal",
-  respuesta_retirada_portal: "Respuesta retirada del portal",
-  documentos_respuesta_adjuntados: "Documentos de respuesta adjuntados",
-  termino_ampliado: "Término ampliado",
-  regla_respuesta_aplicada: "Regla de respuesta aplicada",
-  traslado_solicitado: "Traslado solicitado a Ventanilla",
-  traslado_aprobado: "Traslado aprobado por Ventanilla",
-  traslado_rechazado: "Traslado rechazado",
-  traslado_cancelado: "Traslado cancelado por finalización",
-  entrega_registrada: "Actuación de envío registrada",
-  entrega_acreditada: "Entrega final acreditada",
-  entrega_anulada: "Entrega final anulada",
-  entrega_estado_restaurado: "Entrega final anulada",
-  respuesta_interna_abierta: "Respuesta interna entregada",
-  dependencia_responsable_corregida: "Dependencia responsable corregida",
-};
 const DESCRIPCIONES_EVENTO = {
   radicado_creado: "Se registró el ingreso del documento al sistema.",
   radicado_asignado: "El expediente quedó asignado a la dependencia indicada.",
@@ -252,7 +230,11 @@ function obtenerFiltrosInicialesConsulta() {
   const indicador = parametros.get("indicador");
   const desde = parametros.get("desde");
   const hasta = parametros.get("hasta");
+  const dependenciaId = parametros.get("dependencia_id");
+  const comunicacion = parametros.get("tipo_comunicacion");
   return {
+    dependenciaId: /^[1-9]\d*$/.test(dependenciaId || "") ? dependenciaId : "",
+    comunicacion: ["interna", "externa"].includes(comunicacion) ? comunicacion : "",
     indicador: INDICADORES_DASHBOARD.includes(indicador) ? indicador : "total",
     desde: /^\d{4}-\d{2}-\d{2}$/.test(desde || "") ? desde : "",
     hasta: /^\d{4}-\d{2}-\d{2}$/.test(hasta || "") ? hasta : "",
@@ -674,13 +656,20 @@ function VistaConsultaRadicados({ usuario }) {
   const focoTrasRecarga = useRef(null);
   const [radicados, setRadicados] = useState([]);
   const [dependencias, setDependencias] = useState([]);
-  const [dependenciaBusquedaId, setDependenciaBusquedaId] = useState("");
-  const [alcanceBusqueda, setAlcanceBusqueda] = useState("todos");
-  const [alcanceAplicado, setAlcanceAplicado] = useState("todos");
+  const [dependenciaBusquedaId, setDependenciaBusquedaId] = useState(
+    puedeBuscarDependencia ? filtrosIniciales.dependenciaId : "",
+  );
+  // El dashboard cuenta por dependencia de destino: el listado usa ese alcance.
+  const [alcanceBusqueda, setAlcanceBusqueda] = useState(
+    dependenciaBusquedaId ? "recibidos" : "todos",
+  );
+  const [alcanceAplicado, setAlcanceAplicado] = useState(alcanceBusqueda);
   const [busquedaPendiente, setBusquedaPendiente] = useState(false);
   const [reinicioBusqueda, setReinicioBusqueda] = useState(0);
   const [soloHoy, setSoloHoy] = useState(false);
-  const [filtroComunicacion, setFiltroComunicacion] = useState("");
+  const [filtroComunicacion, setFiltroComunicacion] = useState(
+    puedeBuscarDependencia ? filtrosIniciales.comunicacion : "",
+  );
   const [busquedaConsulta, setBusquedaConsulta] = useState("");
   const [indicadorConsulta, setIndicadorConsulta] = useState(filtrosIniciales.indicador);
   const [fechaDesde, setFechaDesde] = useState(filtrosIniciales.desde);
@@ -2096,8 +2085,15 @@ function VistaConsultaRadicados({ usuario }) {
     setBusquedaPendiente(false);
     setReinicioBusqueda((valor) => valor + 1);
   }
+  // Desde el dashboard llega solo el id, sin texto en el buscador.
+  const dependenciaSinTexto =
+    puedeBuscarDependencia && dependenciaBusquedaId && !busquedaConsulta.trim();
+  const nombreDependenciaFiltro =
+    dependencias.find(({ id }) => String(id) === dependenciaBusquedaId)?.nombre ||
+    "seleccionada en el dashboard";
   const hayFiltrosActivos =
     soloHoy ||
+    dependenciaSinTexto ||
     filtroComunicacion ||
     busquedaConsulta.trim() ||
     (puedeBuscarDependencia && alcanceBusqueda !== "todos") ||
@@ -2143,7 +2139,19 @@ function VistaConsultaRadicados({ usuario }) {
           onRemove: limpiarBusqueda,
         }
       : null,
-    puedeBuscarDependencia && alcanceBusqueda !== "todos"
+    dependenciaSinTexto
+      ? {
+          key: "dependencia",
+          label: `${alcanceBusqueda === "recibidos" ? "Dependencia destino" : "Dependencia"}: ${nombreDependenciaFiltro}`,
+          onRemove: () => {
+            setDependenciaBusquedaId("");
+            setAlcanceBusqueda("todos");
+          },
+        }
+      : null,
+    puedeBuscarDependencia &&
+    alcanceBusqueda !== "todos" &&
+    !(dependenciaSinTexto && alcanceBusqueda === "recibidos")
       ? {
           key: "alcance-dependencia",
           label: `Dependencia: ${ETIQUETAS_ALCANCE_DEPENDENCIA[alcanceBusqueda]}`,

@@ -120,6 +120,19 @@ decide el visor del navegador. **Abrir PDF** lo abre en otra pestaña, como
 alternativa para celulares que no muestran el PDF dentro de la ventana. Si el
 navegador informa que no puede mostrarlo ahí, un aviso reemplaza la vista previa.
 
+## Dashboard del Administrador
+
+`dashboard.html` muestra primero los radicados vencidos, por vencer y con traslado
+pendiente, y después el avance del periodo. Todos los números cuentan radicados
+recibidos entre las fechas elegidas: para ver vencidos anteriores, amplía el
+periodo.
+
+Fechas, dependencia y tipo de comunicación cambian los indicadores, el Excel y el
+listado de **Ver radicados**. Dependencia y tipo se aplican al elegirlos; las
+fechas, con **Actualizar indicadores**. Estado, usuario y evento, en **Filtrar el informe**,
+solo cambian el Excel. El archivo usa los filtros aplicados en pantalla. El
+contrato está en las specs FE-107 y FEAT-118.
+
 ## Portal ciudadano
 
 `consultar.html?radicado=…` es la dirección del QR del comprobante y no exige

@@ -83,3 +83,4 @@ tarea documental independiente.
 | FE-104 | [PDF obligatorio en el formulario de respuesta](104-pdf-obligatorio-en-respuesta.md) | completed | Reemplaza la regla de adjuntos opcionales; requiere FEAT-116 |
 | FE-105 | [Respuesta excepcional del Administrador con motivo](105-respuesta-excepcional-administrador.md) | proposed | Requiere FEAT-117; agrega la acción en globales |
 | FE-106 | [Comprobante en etiqueta de 70 × 25 mm](106-comprobante-etiqueta-70x25.md) | implementing | Reemplaza el tamaño y los datos de FEAT-031; pendiente la prueba física |
+| FE-107 | [Rediseño visual del dashboard del Administrador](107-redisenio-dashboard.md) | completed | Requiere FEAT-118; revisión humana aprobada el 2026-12-30 |

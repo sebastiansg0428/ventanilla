@@ -261,6 +261,43 @@ describe("consulta de radicados React", () => {
     ).toBe(true);
   });
 
+  const FILTROS_DASHBOARD =
+    "/consultar.html?indicador=vencidos&dependencia_id=3&tipo_comunicacion=externa";
+  const ultimaConsulta = () => solicitarApi.mock.calls
+    .map(([ruta]) => ruta).filter(ruta => ruta.startsWith("/api/radicados?")).at(-1);
+
+  it("FE-107: aplica la dependencia y el tipo recibidos del dashboard y permite quitarlos", async () => {
+    confirmarSesion.mockResolvedValue({ ...usuario, rol: "administrador", dependencia_id: null });
+    window.history.replaceState({}, "", FILTROS_DASHBOARD);
+    const user = userEvent.setup({ delay: null });
+    await act(async () => { render(<PaginaConsultaRadicados />); });
+    const inicial = new URLSearchParams(ultimaConsulta().split("?")[1]);
+    expect(inicial.get("dependencia_busqueda_id")).toBe("3");
+    expect(inicial.get("alcance_dependencia")).toBe("recibidos");
+    expect(inicial.get("tipo_comunicacion")).toBe("externa");
+    expect(screen.getByRole("button", { name: /Tipo: Externa/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Recibidos \/ destino/ })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: /Dependencia destino:/ }));
+    await waitFor(() => {
+      const actual = new URLSearchParams(ultimaConsulta().split("?")[1]);
+      expect(actual.has("dependencia_busqueda_id")).toBe(false);
+      expect(actual.get("alcance_dependencia")).toBe("todos");
+      expect(actual.get("tipo_comunicacion")).toBe("externa");
+    });
+    expect(screen.queryByRole("button", { name: /Dependencia destino:/ })).toBeNull();
+  });
+
+  it("FE-107: el funcionario ignora la dependencia y el tipo de la URL", async () => {
+    confirmarSesion.mockResolvedValue({ ...usuario, rol: "funcionario", dependencia_id: 3 });
+    window.history.replaceState({}, "", FILTROS_DASHBOARD);
+    await act(async () => { render(<PaginaConsultaRadicados />); });
+    const consulta = new URLSearchParams(ultimaConsulta().split("?")[1]);
+    expect(consulta.has("dependencia_busqueda_id")).toBe(false);
+    expect(consulta.has("alcance_dependencia")).toBe(false);
+    expect(consulta.get("tipo_comunicacion")).toBe("");
+  });
+
   it("FEAT-114: marca la tarjeta Vencidos al llegar desde el dashboard", async () => {
     window.history.replaceState({}, "", "/consultar.html?indicador=vencidos");
     await act(async () => { render(<PaginaConsultaRadicados />); });
