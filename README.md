@@ -662,6 +662,15 @@ nativo quede vacío tras el rechazo. Una selección válida nueva reemplaza la
 anterior. Desde FE-104 se exige al menos un PDF: sin él, **Enviar respuesta** queda
 bloqueado y lleva a los adjuntos; el servidor también lo rechaza (FEAT-116).
 
+### Respuesta excepcional del Administrador
+
+El Administrador puede responder externos y globales que requieren respuesta en nombre de
+la dependencia responsable; los internos individuales, no. Solo para ese rol, el
+formulario pide **Motivo de la excepción** (10 a 2.000 caracteres), que se envía como
+`motivo_excepcion` y queda en la trazabilidad, no en la respuesta. Las plantillas firman
+«Administrador, en nombre de» la dependencia. Ver
+`specs/105-respuesta-excepcional-administrador.md` y FEAT-117.
+
 Mientras se envía la respuesta, se bloquean los campos, el cierre, Cancelar y
 Escape, y no se permite un segundo envío simultáneo. Si falla, se conservan el
 contenido, la plantilla y los PDFs para corregir o reintentar; si se confirma,
@@ -958,17 +967,16 @@ Incluye texto alternativo institucional. No modifica el login.
 
 ### Escudo en los comprobantes de recepcion
 
-Los PDF iniciales y regenerados desde Consulta incrustan el mismo escudo como
-marca de agua centrada de 100 mm de ancho y opacidad 0.10 en todas las paginas.
-Se dibuja antes del contenido y se restaura el estado grafico: los textos,
-lineas y datos no se vuelven transparentes. Conserva la proporcion del recurso
-y aparece tambien al descargar o imprimir, no solo en el visor del modal.
+En React, los PDF iniciales y regenerados desde Consulta miden 70 x 25 mm para la
+DigitalPOS DIG-2406T Pro (spec 106). El escudo ocupa 14 mm a la derecha cuando el
+comprobante no lleva QR; en los externos con portal ese espacio es del QR y el
+escudo no se solicita. Imprime el PDF en tamano real, sin ajustar a la pagina.
 
 `crearPdfComprobante` y el generador legado `crearComprobantePDF` son asincronos:
 sus consumidores deben esperar el resultado antes de `save` u `output`.
 React resuelve la imagen con la base de Vite; el legado desde su script hacia
 `public/img`. No usa servicios externos. Si falla la carga o generacion se
-muestra el error, sin entregar silenciosamente un PDF sin escudo.
+muestra el error, sin entregar silenciosamente un PDF incompleto.
 En Radicacion se conserva el registro exitoso y se ofrece reintentar solo el
 comprobante, sin volver a enviar el formulario. En Consulta se bloquean acciones
 duplicadas durante la generacion y se descartan resultados obsoletos.

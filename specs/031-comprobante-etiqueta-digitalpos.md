@@ -8,6 +8,10 @@ repositories:
   - ventanilla
 ---
 
+> **Reemplazada en parte por la [106](106-comprobante-etiqueta-70x25.md):** el
+> tamaño de la etiqueta, los datos impresos y la distribución vigentes son los de
+> la 106. Esta spec se conserva como registro histórico.
+
 # Contexto
 
 El frontend genera un comprobante de recepción con jsPDF y lo descarga desde

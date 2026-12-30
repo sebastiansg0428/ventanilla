@@ -159,7 +159,12 @@ function completarRespuesta(consulta) {
   });
 }
 
+const MOTIVO_EXCEPCION = "La dependencia no tiene funcionario disponible.";
+
 function completarPlantilla(consulta) {
+  // Solo existe cuando responde el Administrador (FE-105).
+  const motivo = consulta.queryByLabelText("Motivo de la excepción *");
+  if (motivo) fireEvent.change(motivo, { target: { value: MOTIVO_EXCEPCION } });
   const contenido = consulta.getByLabelText("Contenido de la respuesta *");
   fireEvent.change(contenido, {
     target: { value: contenido.value.replace("[Escribe aquí la respuesta]", "Respuesta sintética.") },
@@ -1922,7 +1927,8 @@ describe("consulta de radicados React", () => {
   });
 
   describe("FE-103: plantillas y borrador al responder", () => {
-    async function abrirFormulario(datos = {}) {
+    async function abrirFormulario(datos = {}, rol = "funcionario") {
+      confirmarSesion.mockResolvedValue({ ...usuario, rol, dependencia_id: rol === "funcionario" ? 3 : null });
       Object.assign(registrosSimulados[0], {
         asunto_documento: "Certificado sintético", dependencia_destino: "Oficina de Planeación",
         fecha_limite_actual: "2026-12-15", ...datos,
@@ -2106,6 +2112,99 @@ describe("consulta de radicados React", () => {
       expect(modal.open).toBe(true);
       expect(contenido.value).toBe("Borrador del funcionario.");
       expect(consulta.getByRole("group", DESCARTE)).toBeTruthy();
+    });
+
+    describe("FE-105: excepción del Administrador", () => {
+      const MOTIVO = "Motivo de la excepción *";
+      const GLOBAL = {
+        destino_todas_dependencias: 1, requiere_respuesta: 1, dependencia_responsable_id: 8,
+        dependencia_destino: "Todas las dependencias",
+        asignaciones: [{ radicado_dependencia_id: 50, dependencia_id: 8, dependencia_nombre: "Jurídica Sintética", estado: "Recibido" }],
+      };
+
+      it.each([
+        ["externo", {}, "Oficina de Planeación"],
+        ["global", GLOBAL, "Jurídica Sintética"],
+      ])("en un %s pide el motivo, firma en nombre de la dependencia y lo envía", async (_, datos, dependencia) => {
+        const { user, consulta, plantilla, contenido, selector } = await abrirFormulario(datos, "administrador");
+        const grupo = within(consulta.getByRole("group", { name: `Respondes en nombre de ${dependencia}` }));
+        const motivo = grupo.getByLabelText(MOTIVO);
+        expect(motivo.maxLength).toBe(2000);
+        await user.selectOptions(plantilla, "general");
+        expect(contenido.value).toContain(`Ana Pérez\nAdministrador, en nombre de ${dependencia}`);
+        expect(consulta.getByText("Completa 1 espacio de la plantilla para poder enviar.")).toBeTruthy();
+        fireEvent.change(contenido, { target: { value: contenido.value.replace("[Escribe aquí la respuesta]", "Respuesta.") } });
+
+        const enviar = consulta.getByRole("button", { name: "Enviar respuesta" });
+        const envios = () => solicitarApi.mock.calls.filter(([, opciones]) => opciones?.method === "POST");
+        fireEvent.change(motivo, { target: { value: "  Ausencia " } });
+        expect(consulta.getByText("Escribe el motivo de la excepción para poder enviar.").getAttribute("role")).toBe("status");
+        expect(enviar.getAttribute("aria-disabled")).toBe("true");
+        for (const accion of ["Enviar respuesta", "Ir al motivo"]) {
+          contenido.focus();
+          await user.click(consulta.getByRole("button", { name: accion }));
+          expect(document.activeElement).toBe(motivo);
+        }
+        fireEvent.change(motivo, { target: { value: `  ${MOTIVO_EXCEPCION} ` } });
+        expect(consulta.getByText("Adjunta al menos un PDF para poder enviar.")).toBeTruthy();
+        await user.upload(selector, crearPdf("oficio.pdf", 32));
+        expect(envios()).toHaveLength(0);
+
+        const original = solicitarApi.getMockImplementation();
+        solicitarApi.mockImplementation(async (ruta, opciones = {}) => {
+          if (opciones.method === "POST") throw new Error("Rechazo sintético");
+          return original(ruta, opciones);
+        });
+        await user.click(enviar);
+        expect(envios()).toHaveLength(1);
+        const { body } = envios()[0][1];
+        expect([...body.keys()]).toEqual(["contenido", "plantilla", "motivo_excepcion", "archivos"]);
+        expect(body.get("motivo_excepcion")).toBe(MOTIVO_EXCEPCION);
+        expect(await consulta.findByText(/Rechazo sintético/)).toBeTruthy();
+        expect(motivo.value.trim()).toBe(MOTIVO_EXCEPCION);
+      });
+
+      it("no pide motivo al funcionario", async () => {
+        const { consulta } = await abrirFormulario();
+        expect(consulta.queryByLabelText(MOTIVO)).toBeNull();
+        expect(consulta.queryByText(/Respondes en nombre de/)).toBeNull();
+      });
+
+      it("trata el motivo como borrador y lo descarta al volver a abrir", async () => {
+        const { user, modal, consulta } = await abrirFormulario({}, "administrador");
+        fireEvent.change(consulta.getByLabelText(MOTIVO), { target: { value: "Motivo" } });
+        await user.click(consulta.getByRole("button", { name: "Cancelar" }));
+        expect(consulta.getByRole("group", DESCARTE)).toBeTruthy();
+        await user.click(consulta.getByRole("button", { name: "Descartar" }));
+        const fila = screen.getByText("RAD-001", { selector: "button" }).closest("tr");
+        fireEvent.click(within(fila).getByRole("button", { name: "Responder" }));
+        expect(consulta.getByLabelText(MOTIVO).value).toBe("");
+        await user.click(consulta.getByRole("button", { name: "Cancelar" }));
+        expect(modal.open).toBe(false);
+      });
+
+      it("escribir el motivo no redibuja la página de Consulta", async () => {
+        const { consulta } = await abrirFormulario({}, "administrador");
+        const motivo = consulta.getByLabelText(MOTIVO);
+        for (const texto of ["Motivo suficiente", "Motivo suficiente."])
+          fireEvent.change(motivo, { target: { value: texto } });
+        const formatos = vi.spyOn(Intl, "DateTimeFormat");
+        for (const letra of ["a", "b", "c"])
+          fireEvent.change(motivo, { target: { value: `${motivo.value}${letra}` } });
+        expect(formatos).not.toHaveBeenCalled();
+        formatos.mockRestore();
+      });
+
+      it("no ofrece Responder a Ventanilla ni a una dependencia no responsable del global", async () => {
+        Object.assign(registrosSimulados[0], GLOBAL);
+        for (const [rol, dependencia_id] of [["ventanilla", null], ["funcionario", 3]]) {
+          confirmarSesion.mockResolvedValue({ ...usuario, rol, dependencia_id });
+          const { unmount } = render(<PaginaConsultaRadicados />);
+          const fila = (await screen.findByText("RAD-001", { selector: "button" })).closest("tr");
+          expect(within(fila).queryByRole("button", { name: "Responder" })).toBeNull();
+          unmount();
+        }
+      });
     });
   });
 

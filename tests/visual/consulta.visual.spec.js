@@ -508,8 +508,8 @@ test("FE-102: los datos de la respuesta se leen completos en ventanas medianas",
   }
 });
 
-async function abrirFormularioRespuesta(page) {
-  const calls = await mockApi(page, { user: FUNCIONARIO_USER, vencido: true });
+async function abrirFormularioRespuesta(page, opciones = { user: FUNCIONARIO_USER, vencido: true }) {
+  const calls = await mockApi(page, opciones);
   await page.goto("/consultar.html");
   await page.getByRole("button", { name: "Responder" }).click();
   const modal = page.getByRole("dialog", { name: /Respuesta institucional/ });
@@ -627,6 +627,40 @@ test("FE-103: la ficha y el formulario se leen completos en cada ancho", async (
   }
   // En un computador, los adjuntos se alcanzan sin desplazar el formulario.
   await expect(modal.getByRole("button", { name: "Seleccionar archivos PDF" })).toBeInViewport({ ratio: 1 });
+});
+
+test("FE-105: el Administrador justifica la excepción sin desbordar el formulario", async ({ page }, testInfo) => {
+  const { calls, modal, sinDesborde } = await abrirFormularioRespuesta(page, { user: ADMIN_USER, globalPendiente: true });
+  const captura = (nombre) => page.screenshot({ path: testInfo.outputPath(`${nombre}.png`) });
+  const grupo = modal.getByRole("group", { name: "Respondes en nombre de Oficina de Planeación" });
+  const motivo = grupo.getByLabel("Motivo de la excepción *");
+  await expect(motivo).toBeVisible();
+  await sinDesborde();
+  await captura("excepcion-vacio");
+
+  const contenido = modal.getByLabel("Contenido de la respuesta *");
+  await modal.getByLabel("Plantilla institucional").selectOption("general");
+  await expect(contenido).toHaveValue(/Administrador Visual\nAdministrador, en nombre de Oficina de Planeación$/);
+  await modal.getByRole("button", { name: "Ir al espacio" }).click();
+  await page.keyboard.type("Respuesta sintética.");
+  await expect(modal.getByText("Escribe el motivo de la excepción para poder enviar.")).toBeInViewport();
+  await modal.getByRole("button", { name: "Ir al motivo" }).click();
+  await expect(motivo).toBeFocused();
+  await expect(motivo).toBeInViewport({ ratio: 1 });
+  await page.keyboard.type("La dependencia no tiene funcionario disponible y el plazo ya venció.");
+  await expect(modal.getByText("Adjunta al menos un PDF para poder enviar.")).toBeInViewport();
+  await sinDesborde();
+  await captura("excepcion-motivo");
+
+  if (testInfo.project.name === "desktop") {
+    for (const width of [600, 700, 860, 900, 957, 1280, 1690]) {
+      await page.setViewportSize({ width, height: 813 });
+      expect((await motivo.boundingBox()).width, `motivo a ${width} px`).toBeGreaterThan(280);
+      await sinDesborde();
+      await page.screenshot({ path: testInfo.outputPath(`excepcion-${width}.png`) });
+    }
+  }
+  assertAllowedCalls(calls, CONSULTA_CALLS);
 });
 
 test("consulta genera y visualiza el comprobante", async ({ page }) => {

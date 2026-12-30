@@ -88,6 +88,17 @@ export const GLOBAL_AGRUPADO = {
   },
 };
 
+const GLOBAL_PENDIENTE = {
+  ...GLOBAL_AGRUPADO,
+  estado: "Recibido",
+  tipo_comunicacion: "externa",
+  respuesta_disponible: 0,
+  fecha_limite_actual: "2026-12-15",
+  semaforo: { nivel: "vencido", texto: "Vencido (3 días)" },
+  asignaciones: GLOBAL_AGRUPADO.asignaciones.map((asignacion) => ({ ...asignacion, estado: "Recibido" })),
+  resumen_global: { ...GLOBAL_AGRUPADO.resumen_global, estado_global: "Recibido", respuesta_disponible: false, respondidas: 0, enteradas: 0, recibidas: 3 },
+};
+
 const RADICADO_ENTREGA = {
   ...GLOBAL_AGRUPADO,
   tipo_comunicacion: "externa",
@@ -206,6 +217,7 @@ export async function mockApi(page, {
   pendingInternas = 0,
   pendingTraslado = false,
   groupedGlobal = false,
+  globalPendiente = false,
   finalState = false,
   delivery = false,
   vencido = false,
@@ -477,7 +489,9 @@ export async function mockApi(page, {
     if (path === "/api/radicados") {
       if (errorRadicados) return jsonResponse(route, { success: false, message: "Error visual de consulta." }, 503);
       const enviados = url.searchParams.get("vista") === "generados";
-      const radicadoBase = delivery && !enviados
+      const radicadoBase = globalPendiente && !enviados
+        ? GLOBAL_PENDIENTE
+        : delivery && !enviados
         ? RADICADO_ENTREGA
         : (groupedGlobal && !enviados ? GLOBAL_AGRUPADO : (enviados ? RADICADO_ENVIADO : RADICADO));
       const radicadoFinal = finalState && !groupedGlobal && !delivery && !enviados

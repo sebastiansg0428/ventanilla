@@ -60,7 +60,12 @@ export function crearTextoPlantilla(clave, { radicado, usuario }) {
     asunto && ` con asunto «${asunto}»`,
     numero && `${asunto ? "," : ""} radicada con el número ${numero}`,
   ].filter(Boolean).join("");
-  const firma = [limpiar(usuario?.nombre), dependenciaQueResponde(radicado)]
+  const dependencia = dependenciaQueResponde(radicado);
+  // El Administrador responde como excepción y no pertenece a la dependencia (spec 105).
+  const cargo = usuario?.rol === "administrador"
+    ? `Administrador${dependencia ? `, en nombre de ${dependencia}` : ""}`
+    : dependencia;
+  const firma = [limpiar(usuario?.nombre), cargo]
     .filter(Boolean)
     .join("\n");
   return [

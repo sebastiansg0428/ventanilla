@@ -55,6 +55,15 @@ describe("plantillas de respuesta institucional", () => {
     expect(dependenciaQueResponde(global)).toBe("");
   });
 
+  it("firma al Administrador en nombre de la dependencia, sin presentarlo como parte de ella", () => {
+    const firma = (rol, datos = radicado) => crearTextoPlantilla("general", {
+      radicado: datos, usuario: { nombre: "Persona de Prueba", rol },
+    }).split("Atentamente,\n\n")[1];
+    expect(firma("administrador")).toBe("Persona de Prueba\nAdministrador, en nombre de Oficina de Planeación");
+    expect(firma("administrador", {})).toBe("Persona de Prueba\nAdministrador");
+    expect(firma("funcionario")).toBe("Persona de Prueba\nOficina de Planeación");
+  });
+
   it("detecta solo los espacios de las plantillas, en orden", () => {
     const texto = crearTextoPlantilla("no_procedente", { radicado, usuario });
     expect(espaciosPendientes(texto).map(({ inicio: desde, fin }) => texto.slice(desde, fin))).toEqual([

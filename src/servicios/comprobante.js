@@ -1,17 +1,29 @@
 import { cargarJsPdf } from './cargar-jspdf.js';
 
-const ANCHO_ETIQUETA = 100;
-const ALTO_ETIQUETA = 150;
-const MARGEN_HORIZONTAL = 6;
-const ANCHO_UTIL = ANCHO_ETIQUETA - (MARGEN_HORIZONTAL * 2);
-const TAMANO_QR = 18;
+// Etiqueta de la DigitalPOS DIG-2406T Pro (spec 106). Medidas en milímetros.
+const ANCHO_ETIQUETA = 70;
+const ALTO_ETIQUETA = 25;
+const MARGEN_HORIZONTAL = 2;
+const MARGEN_VERTICAL = 1.5;
+const LIMITE_CONTENIDO = ALTO_ETIQUETA - MARGEN_VERTICAL;
 const MARGEN_QR = 4;
-const ANCHO_ESCUDO = 9;
-const TAMANO_TITULO = 7.5;
-const TAMANO_SUBTITULO = 4.8;
-const Y_LINEA_CABECERA = 18;
-const LIMITE_CONTENIDO = 137;
-const ALTURA_LINEA = 4.4;
+// 45 módulos (37 del QR y 8 de zona blanca) de 0,5 mm: 4 puntos exactos a 203 dpi.
+const TAMANO_QR = 22.5;
+const X_QR = 46.5;
+const Y_QR = (ALTO_ETIQUETA - TAMANO_QR) / 2;
+const ANCHO_ESCUDO = 14;
+const X_ESCUDO = ANCHO_ETIQUETA - MARGEN_HORIZONTAL - ANCHO_ESCUDO;
+const ANCHO_TEXTO_CON_QR = 44;
+const ANCHO_TEXTO_CON_ESCUDO = 50;
+// Tamaños de letra en puntos.
+const TAMANO_RADICADO_CON_QR = 12;
+const TAMANO_RADICADO_CON_ESCUDO = 14;
+const TAMANO_RADICADO_MINIMO = 7;
+const TAMANO_TEXTO = 8;
+const TAMANO_TEXTO_MINIMO = 6;
+const MM_POR_PUNTO = 25.4 / 72;
+// Los nombres pueden ocupar varias líneas; fecha, PIN y folios no se parten.
+const CAMPOS_VARIAS_LINEAS = ['Destino', 'Recibe', 'Remitente'];
 
 // QR byte-mode version 5-L: alcanza para la URL pública del radicado y evita
 // depender de un CDN o de una librería externa al generar el comprobante.
@@ -199,185 +211,136 @@ function dibujarQrVectorial(documentoPdf, texto, x, y, tamano) {
   });
 }
 
+function altoLinea(tamano) {
+  return tamano * MM_POR_PUNTO * 1.05;
+}
+
+function altoRadicado(tamano) {
+  return tamano * MM_POR_PUNTO * 0.92;
+}
+
+// Divide un campo en líneas: la primera comparte espacio con su etiqueta en
+// negrita y las siguientes aprovechan todo el ancho de la columna.
+function dividirCampo(documentoPdf, [etiqueta, valor], ancho, tamano) {
+  const textoEtiqueta = `${etiqueta}:`;
+  const textoValor = String(valor ?? '').replace(/\s+/g, ' ').trim();
+  documentoPdf.setFontSize(tamano);
+  documentoPdf.setFont('helvetica', 'bold');
+  const sangria = documentoPdf.getTextWidth(textoEtiqueta) + 0.8;
+  documentoPdf.setFont('helvetica', 'normal');
+  const primera = documentoPdf.splitTextToSize(textoValor, ancho - sangria)[0] || '';
+  const resto = textoValor.slice(primera.length).trim();
+  return [
+    { etiqueta: textoEtiqueta, texto: primera, sangria },
+    ...(resto ? documentoPdf.splitTextToSize(resto, ancho) : [])
+      .map((texto) => ({ texto, sangria: 0 })),
+  ];
+}
+
 export async function crearPdfComprobante(datos) {
   const JsPdf = await cargarJsPdf();
 
+  // Con orientación vertical jsPDF intercambiaría el ancho y el alto.
   const documentoPdf = new JsPdf({
     unit: 'mm',
     format: [ANCHO_ETIQUETA, ALTO_ETIQUETA],
-    orientation: 'portrait',
+    orientation: 'landscape',
     compress: true,
   });
-  const respuestaEscudo = await fetch(`${import.meta.env.BASE_URL}img/escudo-miranda.png`);
-  if (!respuestaEscudo.ok) throw new Error(`No se pudo cargar el escudo institucional (HTTP ${respuestaEscudo.status}).`);
-  const escudo = new Uint8Array(await respuestaEscudo.arrayBuffer());
-  const dimensiones = documentoPdf.getImageProperties(escudo);
+  const numeroRadicado = String(datos.numero_radicado || '');
+  const portalDisponible = Boolean(
+    datos.tipo_comunicacion === 'Externa' && datos.portal_url && datos.portal_pin,
+  );
+  const anchoTexto = portalDisponible ? ANCHO_TEXTO_CON_QR : ANCHO_TEXTO_CON_ESCUDO;
 
-  const dibujarCabecera = (continuacion = false) => {
-    const altoEscudo = ANCHO_ESCUDO * dimensiones.height / dimensiones.width;
-    documentoPdf.addImage(escudo, 'PNG', MARGEN_HORIZONTAL, 5, ANCHO_ESCUDO, altoEscudo, 'escudo-miranda');
-    documentoPdf.setTextColor(0, 0, 0);
-    documentoPdf.setFont('helvetica', 'bold');
-    documentoPdf.setFontSize(TAMANO_TITULO);
-    documentoPdf.text('ALCALDÍA MUNICIPAL', 18, 10);
-    documentoPdf.setFont('helvetica', 'normal');
-    documentoPdf.setFontSize(TAMANO_SUBTITULO);
-    documentoPdf.text('Sistema de Ventanilla Única', 18, 13.2);
-    documentoPdf.line(MARGEN_HORIZONTAL, Y_LINEA_CABECERA, ANCHO_ETIQUETA - MARGEN_HORIZONTAL, Y_LINEA_CABECERA);
-    if (continuacion) {
-      documentoPdf.setFontSize(6.2);
-      documentoPdf.text(`Comprobante ${datos.numero_radicado || ''} - continuación`, MARGEN_HORIZONTAL, 23);
-    }
-  };
-
-  dibujarCabecera();
-  const portalDisponible = datos.tipo_comunicacion === 'Externa' && datos.portal_url && datos.portal_pin;
-  const tieneRespuesta = Boolean(datos.numero_radicado_respuesta);
-  const altoFichaRadicado = portalDisponible
-    ? (tieneRespuesta ? 44 : 36)
-    : (tieneRespuesta ? 36 : 24);
-  documentoPdf.setFillColor(245, 245, 245);
-  documentoPdf.rect(MARGEN_HORIZONTAL, 24, ANCHO_UTIL, altoFichaRadicado, 'F');
-  documentoPdf.setTextColor(0, 0, 0);
-  documentoPdf.setFont('helvetica', 'bold');
-  documentoPdf.setFontSize(6.6);
-  documentoPdf.text('NÚMERO DE RADICADO', MARGEN_HORIZONTAL + 2, 30);
-  documentoPdf.setFontSize(9.5);
-  documentoPdf.text(String(datos.numero_radicado || ''), MARGEN_HORIZONTAL + 2, 38);
-  documentoPdf.setFont('helvetica', 'normal');
-  let coordenadaFicha = 45;
-  if (tieneRespuesta) {
-    documentoPdf.setFont('helvetica', 'bold');
-    documentoPdf.setFontSize(5.8);
-    documentoPdf.text('RADICADO DE RESPUESTA', MARGEN_HORIZONTAL + 2, coordenadaFicha);
-    documentoPdf.setFont('helvetica', 'normal');
-    documentoPdf.setFontSize(7);
-    documentoPdf.text(String(datos.numero_radicado_respuesta), MARGEN_HORIZONTAL + 2, coordenadaFicha + 5);
-    coordenadaFicha += 11;
-  }
-  documentoPdf.setFontSize(5.8);
-  documentoPdf.text(`Fecha y hora: ${datos.fecha_hora || ''}`, MARGEN_HORIZONTAL + 2, coordenadaFicha);
-
-  let coordenadaY = portalDisponible ? (tieneRespuesta ? 72 : 64) : (tieneRespuesta ? 66 : 55);
+  // La columna derecha muestra el QR o, si no hay portal, el escudo.
   if (portalDisponible) {
-    const qrX = 70;
-    const qrCentroX = qrX + (TAMANO_QR / 2);
-    dibujarQrVectorial(documentoPdf, datos.portal_url, qrX, 28, TAMANO_QR);
-    documentoPdf.setFont('helvetica', 'normal');
-    documentoPdf.setFontSize(5.2);
-    documentoPdf.text('Consulta ciudadana', qrCentroX, 50, { align: 'center' });
-    documentoPdf.setFont('helvetica', 'bold');
-    documentoPdf.setFontSize(5.8);
-    documentoPdf.text(`PIN de consulta: ${datos.portal_pin}`, qrCentroX, 55, { align: 'center' });
-    coordenadaY = tieneRespuesta ? 72 : 64;
-  }
-  const iniciarPagina = () => {
-    documentoPdf.addPage([ANCHO_ETIQUETA, ALTO_ETIQUETA], 'portrait');
-    dibujarCabecera(true);
-    coordenadaY = 31;
-  };
-  const asegurarEspacio = (altoNecesario = ALTURA_LINEA) => {
-    if (coordenadaY + altoNecesario > LIMITE_CONTENIDO) iniciarPagina();
-  };
-  const escribir = (texto, opciones = {}) => {
-    const { x = MARGEN_HORIZONTAL, ancho = ANCHO_UTIL, tamano = 6.8, interlineado = ALTURA_LINEA } = opciones;
-    documentoPdf.setFontSize(tamano);
-    for (const linea of documentoPdf.splitTextToSize(String(texto), ancho)) {
-      asegurarEspacio(interlineado);
-      documentoPdf.text(linea, x, coordenadaY);
-      coordenadaY += interlineado;
-    }
-  };
-
-  const escribirCampo = (etiqueta, valor, opciones = {}) => {
-    const {
-      x = MARGEN_HORIZONTAL,
-      ancho = ANCHO_UTIL,
-      tamano = 6.8,
-      interlineado = ALTURA_LINEA,
-      valorDebajo = false,
-    } = opciones;
-    const textoEtiqueta = `${etiqueta}:`;
-    const textoValor = String(valor ?? '');
-    documentoPdf.setFontSize(tamano);
-    documentoPdf.setFont('helvetica', 'bold');
-
-    if (valorDebajo) {
-      asegurarEspacio(interlineado);
-      documentoPdf.text(textoEtiqueta, x, coordenadaY);
-      coordenadaY += interlineado;
-      documentoPdf.setFont('helvetica', 'normal');
-      for (const linea of documentoPdf.splitTextToSize(textoValor, ancho)) {
-        asegurarEspacio(interlineado);
-        documentoPdf.text(linea, x, coordenadaY);
-        coordenadaY += interlineado;
-      }
-      return;
-    }
-
-    const anchoEtiqueta = documentoPdf.getTextWidth(textoEtiqueta);
-    const separacion = 1.2;
-    const anchoPrimeraLinea = Math.max(20, ancho - anchoEtiqueta - separacion);
-    const lineasValor = documentoPdf.splitTextToSize(textoValor, anchoPrimeraLinea);
-    asegurarEspacio(interlineado);
-    documentoPdf.text(textoEtiqueta, x, coordenadaY);
-    documentoPdf.setFont('helvetica', 'normal');
-    documentoPdf.text(lineasValor.shift() || '', x + anchoEtiqueta + separacion, coordenadaY);
-    coordenadaY += interlineado;
-    const xContinuacion = x + anchoEtiqueta + separacion;
-    for (const linea of lineasValor) {
-      asegurarEspacio(interlineado);
-      documentoPdf.text(linea, xContinuacion, coordenadaY);
-      coordenadaY += interlineado;
-    }
-  };
-
-  documentoPdf.setFont('helvetica', 'bold');
-  documentoPdf.setFontSize(8);
-  documentoPdf.text('DETALLES DEL TRÁMITE', MARGEN_HORIZONTAL, coordenadaY);
-  coordenadaY += 6;
-  documentoPdf.setFont('helvetica', 'normal');
-
-  if (datos.requiere_respuesta === false || datos.requiere_respuesta === 0) {
-    documentoPdf.setFont('helvetica', 'bold');
-    escribir('No requiere respuesta');
-    documentoPdf.setFont('helvetica', 'normal');
+    dibujarQrVectorial(documentoPdf, datos.portal_url, X_QR, Y_QR, TAMANO_QR);
+  } else {
+    const respuestaEscudo = await fetch(`${import.meta.env.BASE_URL}img/escudo-miranda.png`);
+    if (!respuestaEscudo.ok) throw new Error(`No se pudo cargar el escudo institucional (HTTP ${respuestaEscudo.status}).`);
+    const escudo = new Uint8Array(await respuestaEscudo.arrayBuffer());
+    const dimensiones = documentoPdf.getImageProperties(escudo);
+    const altoEscudo = ANCHO_ESCUDO * dimensiones.height / dimensiones.width;
+    documentoPdf.addImage(
+      escudo, 'PNG', X_ESCUDO, (ALTO_ETIQUETA - altoEscudo) / 2, ANCHO_ESCUDO, altoEscudo, 'escudo-miranda',
+    );
   }
 
-  const camposDetalle = [
-    ['Tipo de comunicación', datos.tipo_comunicacion || 'No especificado'],
-    ...(datos.tipo_comunicacion === 'Interna'
-      ? [['Dependencia remitente', datos.dependencia_remitente || 'No registrada']]
-      : datos.tipo_comunicacion === 'Externa' ? [
-        ['Tipo de persona', datos.remitente_tipo_persona === 'juridica' ? 'Jurídica' : datos.remitente_tipo_persona === 'natural' ? 'Natural' : 'No registrado'],
-        ['Entidad / razón social', datos.remitente_entidad || 'No registrada'],
-        ['NIT', datos.remitente_nit || 'No registrado'],
-        ['Correo', datos.remitente_email || 'No registrado'],
-      ] : []),
-    ['Tipo de trámite', datos.tipo_tramite || 'No registrado'],
-    ['Número de folios', datos.numero_folios || '1'],
-    ['Dependencia destino', datos.dependencia_destino || 'No registrada'],
-    ['Funcionario / quién recibe', datos.usuario_recibe || 'No registrado'],
+  const noRequiereRespuesta = datos.requiere_respuesta === false || datos.requiere_respuesta === 0;
+  const folios = datos.numero_folios || '1';
+  const textoFolios = noRequiereRespuesta ? `${folios} · No requiere respuesta` : folios;
+  // El modo compacto une los folios al PIN para ahorrar una línea.
+  const crearCampos = (compacto) => [
+    ['Fecha y hora', datos.fecha_hora],
+    ...(portalDisponible
+      ? [['PIN de consulta', compacto ? `${datos.portal_pin} · Folios: ${folios}` : datos.portal_pin]]
+      : []),
+    ...(datos.numero_radicado_respuesta ? [['Respuesta', datos.numero_radicado_respuesta]] : []),
+    ...(compacto ? [] : [['Folios', textoFolios]]),
+    ['Destino', datos.dependencia_destino || 'No registrada'],
+    ['Recibe', datos.usuario_recibe || 'No registrado'],
     ['Remitente', `${datos.remitente_nombre || 'No registrado'} (${datos.remitente_documento || 'N/A'})`],
   ];
-  const interlineadoDetalle = ALTURA_LINEA;
-  camposDetalle.forEach(([etiqueta, valor]) => escribirCampo(etiqueta, valor, {
-    interlineado: interlineadoDetalle,
-  }));
-  coordenadaY += 2;
-  escribirCampo('Asunto del trámite', datos.asunto_documento || 'Sin asunto registrado', {
-    tamano: 7.2,
-    interlineado: interlineadoDetalle,
-    valorDebajo: true,
-  });
 
-  for (let numeroPagina = 1; numeroPagina <= documentoPdf.getNumberOfPages(); numeroPagina += 1) {
-    documentoPdf.setPage(numeroPagina);
+  documentoPdf.setTextColor(0, 0, 0);
+  documentoPdf.setFont('helvetica', 'bold');
+  let tamanoRadicado = portalDisponible ? TAMANO_RADICADO_CON_QR : TAMANO_RADICADO_CON_ESCUDO;
+  documentoPdf.setFontSize(tamanoRadicado);
+  while (tamanoRadicado > TAMANO_RADICADO_MINIMO && documentoPdf.getTextWidth(numeroRadicado) > anchoTexto) {
+    tamanoRadicado -= 0.5;
+    documentoPdf.setFontSize(tamanoRadicado);
+  }
+
+  // Se usa la letra más grande con la que todo cabe en una sola etiqueta.
+  let tamano = TAMANO_TEXTO;
+  let lineas;
+  let compacto = false;
+  for (;;) {
+    lineas = [];
+    let datoPartido = false;
+    for (const campo of crearCampos(compacto)) {
+      const lineasCampo = dividirCampo(documentoPdf, campo, anchoTexto, tamano);
+      if (lineasCampo.length > 1 && !CAMPOS_VARIAS_LINEAS.includes(campo[0])) datoPartido = true;
+      lineas.push(...lineasCampo);
+    }
+    const altoTotal = altoRadicado(tamanoRadicado) + altoLinea(tamano) * lineas.length;
+    const cabe = !datoPartido && MARGEN_VERTICAL + altoTotal <= LIMITE_CONTENIDO;
+    if (cabe) break;
+    if (tamano > TAMANO_TEXTO_MINIMO) {
+      tamano -= 0.25;
+    } else if (portalDisponible && !noRequiereRespuesta && !compacto) {
+      compacto = true;
+      tamano = TAMANO_TEXTO;
+    } else break;
+  }
+
+  let coordenadaY = MARGEN_VERTICAL;
+  documentoPdf.setFont('helvetica', 'bold');
+  documentoPdf.setFontSize(tamanoRadicado);
+  documentoPdf.text(numeroRadicado, MARGEN_HORIZONTAL, coordenadaY + altoRadicado(tamanoRadicado) * 0.85);
+  coordenadaY += altoRadicado(tamanoRadicado);
+
+  for (const { etiqueta, texto, sangria } of lineas) {
+    // Un nombre excepcionalmente largo continúa en otra etiqueta, sin cortarse.
+    if (coordenadaY + altoLinea(tamano) > LIMITE_CONTENIDO) {
+      documentoPdf.addPage([ANCHO_ETIQUETA, ALTO_ETIQUETA], 'landscape');
+      documentoPdf.setFont('helvetica', 'bold');
+      documentoPdf.setFontSize(tamano);
+      documentoPdf.text(
+        `${numeroRadicado} - continuación`, MARGEN_HORIZONTAL, MARGEN_VERTICAL + altoLinea(tamano) * 0.8,
+      );
+      coordenadaY = MARGEN_VERTICAL + altoLinea(tamano);
+    }
+    const lineaBase = coordenadaY + altoLinea(tamano) * 0.8;
+    documentoPdf.setFontSize(tamano);
+    if (etiqueta) {
+      documentoPdf.setFont('helvetica', 'bold');
+      documentoPdf.text(etiqueta, MARGEN_HORIZONTAL, lineaBase);
+    }
     documentoPdf.setFont('helvetica', 'normal');
-    documentoPdf.setFontSize(5.2);
-    documentoPdf.setTextColor(55, 55, 55);
-    documentoPdf.line(MARGEN_HORIZONTAL, 141, ANCHO_ETIQUETA - MARGEN_HORIZONTAL, 141);
-    documentoPdf.text('Conserve este número de radicado para seguimiento.', ANCHO_ETIQUETA / 2, 146, { align: 'center' });
+    documentoPdf.text(texto, MARGEN_HORIZONTAL + sangria, lineaBase);
+    coordenadaY += altoLinea(tamano);
   }
   return documentoPdf;
 }

@@ -32,6 +32,7 @@ import {
   formatearFechaHoraLocalBogota,
   formatearFechaHoraUtcBogota,
 } from "../servicios/fechas";
+import { CampoMotivoExcepcion } from "../componentes/CampoMotivoExcepcion";
 import { CampoRespuesta } from "../componentes/CampoRespuesta";
 import {
   NOMBRES_PLANTILLA,
@@ -750,6 +751,10 @@ function VistaConsultaRadicados({ usuario }) {
   const [textoRespuestaCorto, setTextoRespuestaCorto] = useState(true);
   const [textoRespuestaModificado, setTextoRespuestaModificado] = useState(false);
   const [pendientesRespuesta, setPendientesRespuesta] = useState(0);
+  const motivoExcepcion = useRef("");
+  const [motivoExcepcionCorto, setMotivoExcepcionCorto] = useState(true);
+  const [motivoExcepcionEscrito, setMotivoExcepcionEscrito] = useState(false);
+  const campoMotivoExcepcion = useRef(null);
   const [plantillaRespuesta, setPlantillaRespuesta] = useState("");
   // Plantilla elegida que espera permiso para reemplazar un texto ya escrito.
   const [plantillaPorAplicar, setPlantillaPorAplicar] = useState(null);
@@ -1299,6 +1304,12 @@ function VistaConsultaRadicados({ usuario }) {
     setPendientesRespuesta(espaciosPendientes(texto).length);
   }
 
+  function registrarMotivoExcepcion(texto) {
+    motivoExcepcion.current = texto;
+    setMotivoExcepcionCorto(texto.trim().length < 10);
+    setMotivoExcepcionEscrito(Boolean(texto.trim()));
+  }
+
   function reemplazarTextoRespuesta(texto) {
     setBaseRespuesta({ texto });
     registrarTextoRespuesta(texto, texto);
@@ -1332,6 +1343,15 @@ function VistaConsultaRadicados({ usuario }) {
     campoRespuesta.current.focus();
   }
 
+  function irALoQueFalta() {
+    if (pendientesRespuesta) irAlEspacioPendiente();
+    else if (faltaMotivoExcepcion) {
+      campoMotivoExcepcion.current?.focus();
+      // focus() no desplaza un campo que ya se ve a medias.
+      campoMotivoExcepcion.current?.scrollIntoView?.({ block: "center" });
+    } else botonSeleccionArchivosRespuesta.current?.focus();
+  }
+
   // Cierres pedidos por la persona: con un borrador, primero confirma.
   function solicitarCierreRespuesta() {
     if (respuestaEnProceso.current || confirmandoDescarte) return;
@@ -1358,6 +1378,7 @@ function VistaConsultaRadicados({ usuario }) {
     liberarUrlsRespuestaEnCarga();
     setRespuestaConsultada(null);
     reemplazarTextoRespuesta("");
+    registrarMotivoExcepcion("");
     setPlantillaRespuesta("");
     setPlantillaPorAplicar(null);
     setConfirmandoDescarte(false);
@@ -1413,12 +1434,8 @@ function VistaConsultaRadicados({ usuario }) {
       !textoRespuesta.current.trim()
     )
       return;
-    if (pendientesRespuesta) {
-      irAlEspacioPendiente();
-      return;
-    }
-    if (faltaPdfRespuesta) {
-      botonSeleccionArchivosRespuesta.current?.focus();
+    if (pendientesRespuesta || faltaMotivoExcepcion || faltaPdfRespuesta) {
+      irALoQueFalta();
       return;
     }
     respuestaEnProceso.current = true;
@@ -1430,6 +1447,8 @@ function VistaConsultaRadicados({ usuario }) {
       const datos = new FormData();
       datos.append("contenido", textoRespuesta.current.trim());
       datos.append("plantilla", plantillaRespuesta);
+      if (respondeComoExcepcion)
+        datos.append("motivo_excepcion", motivoExcepcion.current.trim());
       if (respuestaSeleccionada.radicado_dependencia_id)
         datos.append(
           "radicado_dependencia_id",
@@ -2175,18 +2194,26 @@ function VistaConsultaRadicados({ usuario }) {
     botonesPestanas.current[id]?.focus();
   }
 
+  const respondeComoExcepcion = usuario.rol === "administrador";
+  const faltaMotivoExcepcion = respondeComoExcepcion && motivoExcepcionCorto;
   const faltaPdfRespuesta = archivosRespuesta.length === 0;
-  // Un aviso a la vez: primero el texto y después el PDF obligatorio (spec 104).
+  // Un aviso a la vez: el texto, el motivo del Administrador (spec 105) y el PDF (spec 104).
   let avisoEnvioRespuesta = "";
+  let accionAvisoRespuesta = "Ir al espacio";
   if (pendientesRespuesta === 1)
     avisoEnvioRespuesta = "Completa 1 espacio de la plantilla para poder enviar.";
   else if (pendientesRespuesta > 1)
     avisoEnvioRespuesta = `Completa ${pendientesRespuesta} espacios de la plantilla para poder enviar.`;
-  else if (!textoRespuestaCorto && faltaPdfRespuesta)
+  else if (!textoRespuestaCorto && faltaMotivoExcepcion) {
+    avisoEnvioRespuesta = "Escribe el motivo de la excepción para poder enviar.";
+    accionAvisoRespuesta = "Ir al motivo";
+  } else if (!textoRespuestaCorto && faltaPdfRespuesta) {
     avisoEnvioRespuesta = "Adjunta al menos un PDF para poder enviar.";
+    accionAvisoRespuesta = "Ir a adjuntos";
+  }
   const hayBorradorRespuesta = Boolean(
     respuestaSeleccionada &&
-    (textoRespuestaModificado || archivosRespuesta.length),
+    (textoRespuestaModificado || motivoExcepcionEscrito || archivosRespuesta.length),
   );
   useEffect(() => {
     borradorRespuesta.current = hayBorradorRespuesta;
@@ -2234,10 +2261,7 @@ function VistaConsultaRadicados({ usuario }) {
     return (
       <>
         {usuario.rol !== "ventanilla" &&
-          (!esGlobalConRespuesta(radicado) ||
-            (usuario.rol === "funcionario" &&
-              Number(usuario.dependencia_id) ===
-                Number(radicado.dependencia_responsable_id))) &&
+          !esGlobalRespuestaNoResponsable(radicado, usuario) &&
           !(
             usuario.rol === "administrador" &&
             String(radicado.tipo_comunicacion)
@@ -4142,6 +4166,14 @@ function VistaConsultaRadicados({ usuario }) {
                 aria-labelledby="respuesta-redaccion-titulo"
               >
                 <h3 id="respuesta-redaccion-titulo">Redacción</h3>
+                {respondeComoExcepcion && (
+                  <CampoMotivoExcepcion
+                    ref={campoMotivoExcepcion}
+                    dependencia={dependenciaQueResponde(respuestaSeleccionada)}
+                    disabled={enviandoRespuesta}
+                    alCambiar={registrarMotivoExcepcion}
+                  />
+                )}
                 <label htmlFor="plantilla-respuesta">
                   Plantilla institucional
                 </label>
@@ -4461,13 +4493,9 @@ function VistaConsultaRadicados({ usuario }) {
                     type="button"
                     className="respuesta-boton"
                     disabled={enviandoRespuesta}
-                    onClick={
-                      pendientesRespuesta
-                        ? irAlEspacioPendiente
-                        : () => botonSeleccionArchivosRespuesta.current?.focus()
-                    }
+                    onClick={irALoQueFalta}
                   >
-                    {pendientesRespuesta ? "Ir al espacio" : "Ir a adjuntos"}
+                    {accionAvisoRespuesta}
                   </button>
                 )}
               </div>
