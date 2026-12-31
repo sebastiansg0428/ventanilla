@@ -21,4 +21,6 @@ export const ETIQUETAS_EVENTO = {
   entrega_estado_restaurado: "Entrega final anulada",
   respuesta_interna_abierta: "Respuesta interna entregada",
   dependencia_responsable_corregida: "Dependencia responsable corregida",
+  comprobante_pin_consultado: "Comprobante con PIN consultado",
+  pin_portal_generado: "Nuevo PIN de consulta generado",
 };

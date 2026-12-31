@@ -81,6 +81,8 @@ tarea documental independiente.
 | FE-102 | [Rediseño visual de la consulta de la respuesta institucional](102-redisenio-respuesta-institucional.md) | completed | Conserva las reglas de FE-035 y el contrato del portal |
 | FE-103 | [Rediseño del formulario de respuesta y plantillas institucionales](103-redisenio-formulario-respuesta-y-plantillas.md) | completed | Reemplaza los textos y opciones de FE-078 |
 | FE-104 | [PDF obligatorio en el formulario de respuesta](104-pdf-obligatorio-en-respuesta.md) | completed | Reemplaza la regla de adjuntos opcionales; requiere FEAT-116 |
-| FE-105 | [Respuesta excepcional del Administrador con motivo](105-respuesta-excepcional-administrador.md) | proposed | Requiere FEAT-117; agrega la acción en globales |
+| FE-105 | [Respuesta excepcional del Administrador con motivo](105-respuesta-excepcional-administrador.md) | completed | Requiere FEAT-117; agrega la acción en globales |
 | FE-106 | [Comprobante en etiqueta de 70 × 25 mm](106-comprobante-etiqueta-70x25.md) | implementing | Reemplaza el tamaño y los datos de FEAT-031; pendiente la prueba física |
 | FE-107 | [Rediseño visual del dashboard del Administrador](107-redisenio-dashboard.md) | completed | Requiere FEAT-118; revisión humana aprobada el 2026-12-30 |
+| FE-108 | [Comprobante del Funcionario sin QR ni PIN](108-comprobante-funcionario-sin-pin.md) | completed | Requiere SEC-120 |
+| FE-109 | [Rediseño de la ventana Rotar PIN](109-redisenio-rotar-pin.md) | completed | Requiere SEC-120; reemplaza el texto que decía que el PIN no se vuelve a mostrar |

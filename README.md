@@ -119,6 +119,9 @@ y 92 % del alto. El PDF se pide ajustado al ancho (`#view=FitH`); el zoom final 
 decide el visor del navegador. **Abrir PDF** lo abre en otra pestaña, como
 alternativa para celulares que no muestran el PDF dentro de la ventana. Si el
 navegador informa que no puede mostrarlo ahí, un aviso reemplaza la vista previa.
+En los externos, solo Administrador y Ventanilla ven el QR y el PIN del ciudadano, y
+cada consulta o rotación queda en la trazabilidad; el Funcionario ve el comprobante sin ellos
+(SEC-120 y FE-108).
 
 ## Dashboard del Administrador
 

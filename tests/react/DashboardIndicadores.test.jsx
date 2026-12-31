@@ -435,10 +435,11 @@ it("FE-107: los eventos de auditoría se leen en español y sin repetirse", asyn
   await screen.findByText("Radicados recibidos");
   const opciones = [...screen.getByLabelText("Evento de auditoría").options];
   const textos = opciones.map((opcion) => opcion.textContent);
-  expect(opciones).toHaveLength(22);
-  expect(new Set(textos).size).toBe(22);
+  expect(opciones).toHaveLength(24);
+  expect(new Set(textos).size).toBe(24);
   expect(textos.some((texto) => texto.includes("_"))).toBe(false);
   expect(opciones.map((opcion) => opcion.value)).toContain("dependencia_responsable_corregida");
+  expect(textos).toContain("Comprobante con PIN consultado");
 });
 
 it("FE-107: descarta filtros inválidos de la URL", async () => {

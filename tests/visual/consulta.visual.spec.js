@@ -663,6 +663,53 @@ test("FE-105: el Administrador justifica la excepción sin desbordar el formular
   assertAllowedCalls(calls, CONSULTA_CALLS);
 });
 
+test("FE-109: Rotar PIN explica las consecuencias y destaca el PIN nuevo", async ({ page }, testInfo) => {
+  const calls = await mockApi(page, { user: ADMIN_USER, respuesta: "pendiente" });
+  let rechazar = true;
+  await page.route("**/api/public/portal/pin", (route) => {
+    const fallo = rechazar;
+    rechazar = false;
+    return route.fulfill({
+      status: fallo ? 500 : 200,
+      contentType: "application/json",
+      body: JSON.stringify(fallo
+        ? { success: false, message: "No se pudo emitir el PIN." }
+        : { success: true, numero_radicado: "RAD-SINTETICO", pin: "40718263", version: 2 }),
+    });
+  });
+  const captura = (nombre) => page.screenshot({ path: testInfo.outputPath(`${nombre}.png`) });
+  await page.goto("/consultar.html");
+  await page.getByRole("button", { name: "Rotar PIN" }).first().click();
+  const ventana = page.getByRole("dialog", { name: /Rotar PIN de consulta/ });
+  const revisar = async () => {
+    await assertWithinViewport(page, ventana);
+    await assertNoHorizontalOverflow(page);
+    expect(await ventana.locator(".modal-content").evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+    for (const boton of await ventana.getByRole("button").all())
+      expect((await boton.boundingBox()).height).toBeGreaterThanOrEqual(43.5);
+  };
+  await expect(ventana.getByRole("listitem")).toHaveCount(3);
+  await revisar();
+  await captura("pin-antes");
+
+  const confirmar = ventana.getByRole("button", { name: "Confirmar rotación" });
+  await confirmar.click();
+  await expect(ventana.getByRole("alert")).toBeVisible();
+  await revisar();
+  await captura("pin-error");
+
+  await confirmar.click();
+  const pin = ventana.getByText("40718263");
+  await expect(pin).toBeInViewport({ ratio: 1 });
+  await expect(ventana.getByRole("region", { name: "Nuevo PIN de consulta" })).toBeFocused();
+  // Los ocho dígitos deben quedar en una sola línea.
+  expect(await pin.evaluate((e) => e.getBoundingClientRect().height < 1.5 * parseFloat(getComputedStyle(e).fontSize))).toBe(true);
+  await assertVisibleFocus(page, ventana.getByRole("button", { name: "Generar comprobante actualizado" }), { cycle: false });
+  await revisar();
+  await captura("pin-despues");
+  assertAllowedCalls(calls, CONSULTA_CALLS);
+});
+
 test("consulta genera y visualiza el comprobante", async ({ page }) => {
   const calls = await mockApi(page, { user: ADMIN_USER });
   await page.goto("/consultar.html");

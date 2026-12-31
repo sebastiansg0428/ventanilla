@@ -1,7 +1,7 @@
 ---
 id: FE-105
 title: Respuesta excepcional del Administrador con motivo
-status: proposed
+status: completed
 risk: medium
 repository: ventanilla
 backend_specs:
@@ -58,13 +58,19 @@ aviso o el botón bloqueado. Sin desbordamiento de 320 a 1690 px.
 
 - React: `ConsultaRadicados` y `PlantillasRespuesta`.
 - Visual: `tests/visual/consulta.visual.spec.js`, casos FE-105.
-- Revisión humana: pendiente, con externo, global, interno y Funcionario.
+- Revisión humana: externo, global, interno y Funcionario.
 
 # Evidencia de verificación — 2026-12-29
 
 - React: 547 aprobadas. Legacy: 39 aprobadas. `lint:css` y `build`: aprobados.
 - Visual de Consulta: 104 aprobadas, 9 omitidas y 19 fallidas por tiempo de carga del
   equipo; las 19 se repitieron con menos carga y pasaron.
+- Revisión humana aprobada por el responsable el 2026-12-30:
+  - Administrador en un externo: envío bloqueado sin motivo y sin PDF, respuesta guardada
+    y motivo visible en la trazabilidad.
+  - Funcionario en un global: el formulario no pide motivo.
+  - Administrador en un global: solo se vio la acción **Responder**. El envío en globales y
+    el bloqueo en internos individuales quedan cubiertos por las pruebas automáticas.
 
 # Trazabilidad
 

@@ -142,6 +142,8 @@ const estadoRespuestaRadicado = (radicado) =>
   radicado.global_agrupado
     ? radicado.resumen_global?.estado_global || radicado.estado
     : radicado.estado;
+// Los hacen Ventanilla o el Administrador: nunca tienen dependencia.
+const EVENTOS_PIN = new Set(["comprobante_pin_consultado", "pin_portal_generado"]);
 const DESCRIPCIONES_EVENTO = {
   radicado_creado: "Se registró el ingreso del documento al sistema.",
   radicado_asignado: "El expediente quedó asignado a la dependencia indicada.",
@@ -172,6 +174,10 @@ const DESCRIPCIONES_EVENTO = {
     "La dependencia de origen abrió la respuesta interna y confirmó su entrega.",
   dependencia_responsable_corregida:
     "Se corrigió la dependencia responsable del global antes de su respuesta.",
+  comprobante_pin_consultado:
+    "Se abrió el comprobante con el PIN de consulta del ciudadano.",
+  pin_portal_generado:
+    "El Administrador generó un PIN de consulta para el ciudadano.",
 };
 function presentarFechaEvento(evento) {
   if (evento.ocurrido_en_utc) {
@@ -787,6 +793,7 @@ function VistaConsultaRadicados({ usuario }) {
   const tituloRespuesta = useRef(null);
   const dialogoRotacionPin = useRef(null);
   const tituloRotacionPin = useRef(null);
+  const resultadoPin = useRef(null);
   const entradaArchivosRespuesta = useRef(null);
   const botonSeleccionArchivosRespuesta = useRef(null);
   const selectorArchivosRespuestaAbierto = useRef(false);
@@ -1254,6 +1261,10 @@ function VistaConsultaRadicados({ usuario }) {
       dialogoRotacionPin.current.close();
     }
   }, [radicadoRotacionPin]);
+
+  useEffect(() => {
+    if (resultadoRotacionPin) resultadoPin.current?.focus();
+  }, [resultadoRotacionPin]);
 
   useEffect(() => {
     if (respuestaConsultada) tituloRespuesta.current?.focus();
@@ -2031,7 +2042,11 @@ function VistaConsultaRadicados({ usuario }) {
         fecha_hora: formatearFechaRadicacion(radicado),
       };
       let avisoPortal = "";
-      if (String(radicado.tipo_comunicacion || "").trim().toLowerCase() === "externa") {
+      // El Funcionario no recibe el PIN del ciudadano (SEC-120).
+      if (
+        usuario.rol !== "funcionario" &&
+        String(radicado.tipo_comunicacion || "").trim().toLowerCase() === "externa"
+      ) {
         if (radicado.portal_pin) {
           datosComprobante = {
             ...datosComprobante,
@@ -3392,7 +3407,7 @@ function VistaConsultaRadicados({ usuario }) {
                                             </>
                                           )}
                                         </p>
-                                      ) : (
+                                      ) : EVENTOS_PIN.has(evento.event_type) ? null : (
                                         <p className="timeline-dato">
                                           <strong>
                                             {esCierreInformativo(
@@ -4533,7 +4548,7 @@ function VistaConsultaRadicados({ usuario }) {
 
       <dialog
         ref={dialogoRotacionPin}
-        className="respuesta-dialog"
+        className="respuesta-dialog respuesta-dialog--pin"
         aria-labelledby="rotacion-pin-dialogo-titulo"
         onCancel={(evento) => {
           evento.preventDefault();
@@ -4561,21 +4576,39 @@ function VistaConsultaRadicados({ usuario }) {
               {!resultadoRotacionPin ? (
                 <>
                   <p>
-                    El PIN anterior dejará de funcionar y las sesiones públicas
-                    activas de este radicado serán invalidadas.
+                    Se generará un PIN nuevo para que{" "}
+                    <strong>{radicadoRotacionPin.remitente_nombre || "el ciudadano"}</strong>{" "}
+                    consulte este radicado en el portal.
                   </p>
+                  <ul className="pin-consecuencias">
+                    <li>El PIN anterior dejará de funcionar de inmediato.</li>
+                    <li>El comprobante que ya tiene quedará desactualizado: entrégale uno nuevo.</li>
+                    <li>Si tiene el portal abierto, deberá entrar otra vez con el PIN nuevo.</li>
+                  </ul>
+                  <p className="pin-nota">La rotación queda en el historial del radicado, sin mostrar el PIN.</p>
                   {errorRotacionPin && <p className="respuesta-mensajes--error" role="alert">{errorRotacionPin}</p>}
                 </>
               ) : (
-                <section className="detalle-resumen" aria-label="Nuevo PIN de consulta">
-                  <CampoDetalle etiqueta="Radicado" valor={resultadoRotacionPin.numero_radicado} />
-                  <CampoDetalle etiqueta="Versión" valor={resultadoRotacionPin.version} />
-                  <CampoDetalle etiqueta="PIN nuevo">
+                <section
+                  className="pin-resultado"
+                  aria-label="Nuevo PIN de consulta"
+                  ref={resultadoPin}
+                  tabIndex={-1}
+                >
+                  <p className="pin-confirmacion" role="status">
+                    PIN generado. El anterior ya no funciona.
+                  </p>
+                  <p className="pin-nuevo">
+                    <span>PIN nuevo</span>
                     <code>{resultadoRotacionPin.pin}</code>
-                  </CampoDetalle>
-                  <p role="status">
-                    Entrega este PIN por un canal seguro. No se mostrará nuevamente
-                    después de cerrar esta ventana.
+                  </p>
+                  <p>
+                    Genera el comprobante actualizado y entrégaselo a{" "}
+                    <strong>{radicadoRotacionPin.remitente_nombre || "el ciudadano"}</strong>:
+                    incluye este PIN y el código QR.
+                  </p>
+                  <p className="pin-nota">
+                    Si cierras esta ventana, puedes verlo otra vez en «Ver comprobante».
                   </p>
                 </section>
               )}

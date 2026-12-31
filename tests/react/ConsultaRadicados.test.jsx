@@ -494,7 +494,7 @@ describe("consulta de radicados React", () => {
     expect(solicitarApi.mock.calls.filter(([ruta]) => ruta.startsWith("/api/radicados?")).length).toBe(consultasIniciales + 1);
   });
 
-  it("permite al administrador rotar el PIN externo con confirmación y muestra el resultado una sola vez", async () => {
+  it("permite al administrador rotar el PIN externo con confirmación y destaca el PIN nuevo (FE-109)", async () => {
     const base = solicitarApi.getMockImplementation();
     solicitarApi.mockImplementation(async (ruta, opciones = {}) => {
       if (ruta === "/api/public/portal/pin") {
@@ -517,12 +517,19 @@ describe("consulta de radicados React", () => {
     const fila = screen.getByText("RAD-001", { selector: "button" }).closest("tr");
 
     fireEvent.click(within(fila).getByRole("button", { name: "Rotar PIN" }));
-    expect(screen.getByText(/El PIN anterior dejará de funcionar/)).toBeTruthy();
+    const ventana = within(screen.getByRole("dialog", { name: /Rotar PIN de consulta/ }));
+    expect(ventana.getByText("Ana García")).toBeTruthy();
+    expect(ventana.getAllByRole("listitem")).toHaveLength(3);
+    expect(ventana.getByText("El PIN anterior dejará de funcionar de inmediato.")).toBeTruthy();
     expect(screen.queryByText("47321009")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Confirmar rotación" }));
     expect(await screen.findByText("47321009")).toBeTruthy();
-    expect(screen.getByText("Versión").closest(".modal-field").textContent).toContain("2");
+    await waitFor(() => expect(document.activeElement)
+      .toBe(ventana.getByRole("region", { name: "Nuevo PIN de consulta" })));
+    expect(ventana.getByRole("status").textContent).toBe("PIN generado. El anterior ya no funciona.");
+    expect(ventana.getByText(/puedes verlo otra vez en «Ver comprobante»/)).toBeTruthy();
+    expect(ventana.queryByText("Versión")).toBeNull();
     expect(screen.getByRole("button", { name: "Generar comprobante actualizado" })).toBeTruthy();
   });
 
@@ -1657,6 +1664,30 @@ describe("consulta de radicados React", () => {
     expect(solicitarApi.mock.calls.filter(([ruta]) => ruta === "/api/radicados").length).toBe(0);
   });
 
+  it.each([
+    ["funcionario", false],
+    ["ventanilla", true],
+    ["administrador", true],
+  ])("FE-108: el comprobante externo para %s incluye el PIN: %s", async (rol, conPin) => {
+    confirmarSesion.mockResolvedValue({
+      ...usuario, rol, dependencia_id: rol === "funcionario" ? 3 : null,
+    });
+    const alertar = simularAlerta();
+    crearPdfComprobante.mockResolvedValue({ output: () => new Blob(["PDF"]) });
+    simularUrlsBlob("blob:por-rol");
+    await abrirConsulta();
+    prepararDialogos();
+    const fila = screen.getByText("RAD-001", { selector: "button" }).closest("tr");
+    await act(async () => fireEvent.click(within(fila).getByRole("button", { name: "Ver comprobante" })));
+    expect(screen.getByTitle("Vista previa del comprobante")).toBeTruthy();
+    expect(solicitarApi.mock.calls.some(([ruta]) => ruta.startsWith("/api/public/portal/reimpresion/"))).toBe(conPin);
+    const [datos] = crearPdfComprobante.mock.calls.at(-1);
+    expect(datos.numero_radicado).toBe("RAD-001");
+    expect(datos.portal_pin).toBe(conPin ? "12345678" : undefined);
+    expect(Boolean(datos.portal_url)).toBe(conPin);
+    expect(alertar).not.toHaveBeenCalled();
+  });
+
   it("mantiene el comprobante interno y explica cuando un externo antiguo no tiene PIN cifrado", async () => {
     const alertar = simularAlerta();
     const radicados = crearRadicados();
@@ -2592,6 +2623,31 @@ describe("consulta de radicados React", () => {
       .toBe("Dependencia responsable corregida");
     expect(lista.textContent)
       .toContain("Se corrigió la dependencia responsable del global antes de su respuesta.");
+  });
+
+  it.each([
+    ["comprobante_pin_consultado", "Comprobante con PIN consultado",
+      "Se abrió el comprobante con el PIN de consulta del ciudadano."],
+    ["pin_portal_generado", "Nuevo PIN de consulta generado",
+      "El Administrador generó un PIN de consulta para el ciudadano."],
+  ])("FE-108: nombra y describe el evento %s", async (tipo, nombre, descripcion) => {
+    const base = solicitarApi.getMockImplementation();
+    solicitarApi.mockImplementation((ruta, opciones) => {
+      if (ruta.includes("/historial?"))
+        return Promise.resolve(respuestaJson({
+          historial: [{ id: 1, event_type: tipo,
+            actor_name: "Actor fixture", ocurrido_en_utc: "2026-12-30 13:00:00.000000" }],
+          has_more: false,
+        }));
+      if (ruta.endsWith("/documentos")) return Promise.resolve(respuestaJson({ documentos: [] }));
+      return base(ruta, opciones);
+    });
+    const lista = await abrirHistorial();
+    expect(within(lista).getByRole("heading", { level: 4 }).textContent)
+      .toBe(nombre);
+    expect(lista.textContent).toContain(descripcion);
+    expect(lista.textContent).toContain("Actor fixture");
+    expect(lista.textContent).not.toContain("Dependencia asociada al evento");
   });
 
   it("conserva eventos históricos y desconocidos sin inventar actor, dependencia ni zona horaria", async () => {
